@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedSkips, challengeProgress, dateKey, requiredDays, validateChallenge, type Challenge } from "@/lib/challenges";
+import { allowedSkips, challengeProgress, dateKey, requiredDays, validateChallenge, validateChallengeEdit, canEditChallenge, type Challenge } from "@/lib/challenges";
 import { toDay } from "@/lib/stats";
 
 const start = toDay("2026-12-07");
@@ -88,5 +88,48 @@ describe("daily challenge rules", () => {
     expect(validateChallenge({ ...challenge, start_date: dateKey(start - 1) }, start)).not.toBeNull();
     expect(validateChallenge({ ...challenge, minutes_per_day: 1.5 }, start)).not.toBeNull();
     expect(validateChallenge({ ...challenge, cheat_days_per_week: 7 }, start)).not.toBeNull();
+  });
+});
+
+describe("editing a challenge", () => {
+  it("allows updating active goals and preserves recorded dates", () => {
+    const checked = dates(0, 1, 3);
+    const input = { ...challenge, title: "Learn German daily", minutes_per_day: 20, duration_days: 21, cheat_days_per_week: 2, reward: "Dinner out" };
+    expect(validateChallengeEdit(input, challenge, checked, start + 3)).toBeNull();
+    const progress = challengeProgress(input, checked, start + 3);
+    expect(progress.completed).toBe(3);
+    expect(progress.doneToday).toBe(true);
+    expect(progress.required).toBe(15);
+    expect(progress.minutes).toBe(60);
+  });
+
+  it("allows rescheduling before any check-in, but not afterwards", () => {
+    const input = { ...challenge, start_date: dateKey(start + 5) };
+    expect(validateChallengeEdit(input, challenge, [], start + 2)).toBeNull();
+    expect(validateChallengeEdit(input, challenge, dates(0), start + 2)).not.toBeNull();
+    expect(validateChallengeEdit({ ...input, start_date: dateKey(start + 1) }, challenge, [], start + 2)).not.toBeNull();
+  });
+
+  it("prevents shortening away completed days or ending in the past", () => {
+    expect(validateChallengeEdit({ ...challenge, duration_days: 2 }, challenge, dates(0, 3), start + 3)).not.toBeNull();
+    expect(validateChallengeEdit({ ...challenge, duration_days: 2 }, challenge, [], start + 3)).not.toBeNull();
+    expect(validateChallengeEdit({ ...challenge, duration_days: 4 }, challenge, dates(0, 3), start + 3)).toBeNull();
+  });
+
+  it("locks cancelled and ended challenges, but allows last-day edits", () => {
+    expect(canEditChallenge(challenge, start + 13)).toBe(true);
+    expect(canEditChallenge(challenge, start + 14)).toBe(false);
+    expect(validateChallengeEdit(challenge, challenge, [], start + 14)).not.toBeNull();
+    const cancelled = { ...challenge, cancelled_at: "2026-12-07T10:00:00Z" };
+    expect(canEditChallenge(cancelled, start)).toBe(false);
+    expect(validateChallengeEdit(challenge, cancelled, [], start)).not.toBeNull();
+  });
+
+  it("recalculates achievement requirements when weekly allowance changes", () => {
+    const checked = dates(...all.filter((i) => i !== 1 && i !== 2));
+    const input = { ...challenge, cheat_days_per_week: 2 };
+    expect(validateChallengeEdit(input, challenge, checked, start + 13)).toBeNull();
+    expect(challengeProgress(challenge, checked, start + 13).status).toBe("active");
+    expect(challengeProgress(input, checked, start + 13).status).toBe("achieved");
   });
 });
