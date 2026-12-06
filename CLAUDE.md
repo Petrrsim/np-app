@@ -234,9 +234,9 @@ New Entry behaviour:
   person's NP with Low/OK/Great tiles; saving is blocked until all are rated), but the list lives
   in the DB like markers (`np_people`, via `usePeople`; added on the People page). Stored in
   `np_entry_people` (merged into `DecryptedEntry.people`); resets to `[]` after saving. Colours reuse the `--feel-*` tokens; battery icons.
-  The chips are ordered by use (`rankByUse` in people.ts: most logged in the last 90 days, then
-  overall, then saved order) and folded to **two rows** (measured, since chip widths vary) behind
-  "+N more" / "Show less"; picked people always show in their rating cards below.
+  A compact native dropdown (`PersonSelect` shared with the X dialog) lists only visible, unselected people.
+  Options retain the previous usage-based order (`rankByUse` in people.ts: most logged in the last 90 days,
+  then overall, then saved order); picked people always show in separate NP rating cards below.
 - **Markers are optional per log, any number** — toggle chips ([marker-picker.tsx](src/components/marker-picker.tsx)).
   The list lives in the DB (`np_markers`, via `useMarkers`; added in Settings). Entries reference
   markers by id (`DecryptedEntry.markers: number[]`, from `np_entry_markers`). Markers reset to `[]` after saving.

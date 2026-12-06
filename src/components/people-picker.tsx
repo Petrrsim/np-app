@@ -1,7 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BatteryFull, BatteryLow, BatteryMedium, ChevronDown, ChevronUp, Loader2, User, X } from "lucide-react";
+import { useMemo } from "react";
+import { BatteryFull, BatteryLow, BatteryMedium, Loader2, User, X } from "lucide-react";
 import type { EntryPerson, Person, PersonNp } from "@/types/db";
 import { cn } from "@/lib/utils";
 import { LevelTiles, type LevelOption } from "@/components/level-tiles";
@@ -9,6 +9,7 @@ import { useEntries, usePeople } from "@/hooks/use-entries";
 import { rankByUse } from "@/lib/people";
 import { todayDay } from "@/lib/stats";
 import { EmptyHint } from "@/components/marker-picker";
+import { PersonSelect } from "@/components/person-select";
 
 /** A person's NP (life energy). Reuses the feeling scale colours: rose → amber → teal. */
 export const NP_OPTIONS: Record<PersonNp, LevelOption> = {
@@ -72,8 +73,8 @@ export function toEntryPeople(drafts: PersonDraft[]): EntryPerson[] {
 /**
  * Optional people: toggle any number of the user's people (the list is managed on the People page),
  * then rate each picked person's NP (life energy, 1–3). Picked people keep their pick order.
- * Chips are ordered by use (`rankByUse`) and folded to two rows behind "+N more" — picked people
- * always show in their rating cards below, even when their chip is folded away.
+ * A compact native dropdown (shared with the X dialog) offers only unselected, visible people.
+ * Candidates keep their previous usage-based order. Selected people have separate rating cards.
  */
 export function PeoplePicker({
   value,
@@ -87,35 +88,17 @@ export function PeoplePicker({
   const npOf = new Map(value.map((p) => [p.person_id, p.np]));
   const today = todayDay();
   const ranked = useMemo(() => rankByUse(people ?? [], entries, today), [people, entries, today]);
-  const chips = ranked.filter((p) => !p.hidden || npOf.has(p.id));
-  const chipKey = chips.map((p) => p.id).join(",");
-
-  // Two rows of chips, the rest behind "+N more". Rows are measured, since chip widths vary.
-  const box = useRef<HTMLDivElement>(null);
-  const [fold, setFold] = useState<{ height: number; hidden: number }>({ height: 0, hidden: 0 });
-  const [open, setOpen] = useState(false);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const measure = () => {
-      const kids = [...el.children] as HTMLElement[];
-      const tops = [...new Set(kids.map((c) => c.offsetTop))].sort((a, b) => a - b);
-      if (tops.length <= 2) {
-        setFold({ height: 0, hidden: 0 });
-        return;
-      }
-      // Up to just above row 3 (keeps the glow of rated chips in row 2 visible).
-      setFold({ height: tops[2] - 4, hidden: kids.filter((c) => c.offsetTop >= tops[2]).length });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [chipKey]);
+  const candidates = ranked.filter((p) => !p.hidden && !npOf.has(p.id));
   const nameOf = (id: number) => people?.find((p) => p.id === id)?.name ?? "…";
 
-  function toggle(id: number) {
-    onChange(npOf.has(id) ? value.filter((p) => p.person_id !== id) : [...value, { person_id: id, np: null }]);
+  function add(id: number) {
+    if (candidates.some((p) => p.id === id)) {
+      onChange([...value, { person_id: id, np: null }]);
+    }
+  }
+
+  function remove(id: number) {
+    onChange(value.filter((p) => p.person_id !== id));
   }
 
   function rate(id: number, np: PersonNp | null) {
@@ -125,55 +108,10 @@ export function PeoplePicker({
   return (
     <div className="flex flex-col gap-2">
       {isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-      {people && chips.length === 0 && <EmptyHint noun="people" href="/people" page="People" />}
-      <div
-        ref={box}
-        className="relative flex flex-wrap items-center gap-2 overflow-hidden"
-        style={fold.hidden > 0 && !open ? { maxHeight: fold.height } : undefined}
-      >
-        {chips.map((p) => {
-          const on = npOf.has(p.id);
-          const np = npOf.get(p.id) ?? null;
-          const o = np ? NP_OPTIONS[np] : null;
-          return (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => toggle(p.id)}
-              className={cn(
-                CHIP,
-                on && "border-foreground/30 bg-accent text-foreground",
-                // Once rated, the chip glows in the NP colour like a selected tile.
-                o && cn(o.active, o.text, "hover:bg-transparent"),
-              )}
-            >
-              <User className="size-3.5" strokeWidth={on ? 2.25 : 1.75} />
-              {p.name}
-            </button>
-          );
-        })}
-      </div>
-      {fold.hidden > 0 && (
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-expanded={open}
-          className="flex items-center gap-1 self-start rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          {open ? (
-            <>
-              Show less
-              <ChevronUp className="size-3.5" />
-            </>
-          ) : (
-            <>
-              +{fold.hidden} more
-              <ChevronDown className="size-3.5" />
-            </>
-          )}
-        </button>
+      {people && !people.some((p) => !p.hidden) && value.length === 0 && (
+        <EmptyHint noun="people" href="/people" page="People" />
       )}
+      <PersonSelect candidates={candidates} label={value.length ? "Add another person" : "Add person"} onSelect={add} />
 
       {value.map(({ person_id, np }) => {
         const label = nameOf(person_id);
@@ -198,7 +136,7 @@ export function PeoplePicker({
               </span>
               <button
                 type="button"
-                onClick={() => toggle(person_id)}
+                onClick={() => remove(person_id)}
                 aria-label={`Remove ${label}`}
                 className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
