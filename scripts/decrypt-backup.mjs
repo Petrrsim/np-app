@@ -4,7 +4,7 @@
 // next to the input — those files contain your notes in plain text, so delete them when done.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { recordsToCsv } from "../src/lib/export.ts";
+import { readableRecord, recordsToCsv } from "../src/lib/export.ts";
 import { decrypt, deriveKey, verifyKey } from "./backup-crypto.mjs";
 
 const input = process.argv[2];
@@ -33,7 +33,7 @@ const logs = backup.logs.map(({ note_encrypted, ...r }) => ({
 }));
 
 const base = input.replace(/\.json$/, "");
-writeFileSync(`${base}.decrypted.json`, JSON.stringify(logs, null, 2));
+writeFileSync(`${base}.decrypted.json`, JSON.stringify(logs.map(readableRecord), null, 2));
 writeFileSync(`${base}.decrypted.csv`, recordsToCsv(logs));
 const removed = logs.filter((l) => l.removed_from_app).length;
 console.log(
