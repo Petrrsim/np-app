@@ -324,8 +324,11 @@ primary matching the logo); scale colours use 600–700 shades so they read as t
 Colours are theme tokens in `globals.css` (`--success`, `--destructive`, `--sleep-poor/fine/good`,
 `--feel-rough/ok/great`, `--tie-positive/neutral/negative` for People connections and your energy, `--heart` for the People heart;
 SVG uses them as `var(--tie-x, #hex)` with fallbacks, like the chart colours). Sleep and activity feeling both render through `LevelTiles` /
-`LevelBars` in `level-tiles.tsx`. `SuccessBadge` / `SleepBadge` / `ActivityBadge` (exported from
-the picker files) render the History card badges.
+`LevelBars` in `level-tiles.tsx`. `SuccessBadge` / `SleepBadge` / `ActivityBadge` / `PersonBadge` / `MarkerBadge` (exported from
+the picker files) render shared log-card badges. Success is shown only for −1 / +1 (solid red / green);
+neutral and missing success are omitted. Activities use tinted rounded rectangles, people use a
+neutral avatar pill with a colour-coded NP label, and markers use a dashed outline. Sleep is unchanged.
+The badge row disappears when empty. These styles apply wherever `EntryCard` is rendered.
 
 ### Data flow (Supabase)
 

@@ -174,12 +174,12 @@ export function ActivityBadge({ value }: { value: EntryActivity }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        "inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium",
         o.badge,
       )}
     >
-      <Icon className="size-3.5" />
-      {label} · {o.label}
+      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 break-words">{label} · {o.label}</span>
     </span>
   );
 }

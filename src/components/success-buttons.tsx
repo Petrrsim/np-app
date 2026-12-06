@@ -103,12 +103,14 @@ export function SuccessButtons({
 }
 
 export function SuccessBadge({ value }: { value: SuccessStep | null }) {
-  const o = SUCCESS_OPTIONS[value ?? 0];
+  // Neutral and unrecorded success are the default, not noteworthy log badges.
+  if (value !== 1 && value !== -1) return null;
+  const o = SUCCESS_OPTIONS[value];
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium",
-        o.badge,
+        "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold",
+        value === 1 ? "bg-success text-success-foreground" : "bg-destructive text-destructive-foreground",
       )}
     >
       <o.Icon className="size-3.5" strokeWidth={2.5} />

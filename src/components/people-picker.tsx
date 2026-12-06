@@ -223,10 +223,16 @@ export function PersonBadge({ name, np }: { name: string; np: PersonNp }) {
   const o = NP_OPTIONS[np];
   return (
     <span
-      className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium", o.badge)}
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-card py-0.5 pl-1 pr-1 text-xs font-medium text-foreground"
     >
-      <o.Icon className="size-3.5" />
-      {name} · {o.label}
+      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <User className="size-3" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 break-words">{name}</span>
+      <span className={cn("inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px]", o.badge)}>
+        <o.Icon className="size-3" aria-hidden="true" />
+        {o.label}
+      </span>
     </span>
   );
 }
