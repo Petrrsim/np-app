@@ -1,4 +1,5 @@
 import type { EntryFieldsValue } from "@/components/entry-fields";
+import { isXNote } from "@/lib/x-notes";
 
 /**
  * The unsaved New Entry form, kept in localStorage so a reload (or iOS discarding the tab)
@@ -17,6 +18,7 @@ export interface EntryDraft {
 export function isDraftWorthKeeping(f: EntryFieldsValue, initial: EntryFieldsValue): boolean {
   return (
     f.note.trim() !== "" ||
+    (f.xNotes ?? []).some((n) => n.text.trim() !== "") ||
     f.success !== 0 ||
     f.sleep !== null ||
     f.activities.length > 0 ||
@@ -43,7 +45,8 @@ function isFields(v: unknown): v is EntryFieldsValue {
     Array.isArray(f.activities) &&
     Array.isArray(f.people) &&
     Array.isArray(f.markers) &&
-    typeof f.note === "string"
+    typeof f.note === "string" &&
+    (f.xNotes === undefined || (Array.isArray(f.xNotes) && f.xNotes.every(isXNote)))
   );
 }
 
