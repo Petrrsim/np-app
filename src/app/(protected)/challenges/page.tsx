@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { ChallengeCard } from "@/components/challenges/challenge-card";
 import { NewChallengeDialog } from "@/components/challenges/new-challenge-dialog";
 import { useChallengeAction, useChallenges } from "@/hooks/use-challenges";
-import { challengeProgress, dateKey, type Challenge, type NewChallenge } from "@/lib/challenges";
+import { challengeProgress, dateKey, validateChallengeEdit, type Challenge, type NewChallenge } from "@/lib/challenges";
 import { dayToDate, todayDay, toDay } from "@/lib/stats";
 import { downloadFile } from "@/lib/export";
 import { errorMessage } from "@/lib/utils";
@@ -70,6 +70,27 @@ export default function ChallengesPage() {
     }
   }
 
+  async function edit(challenge: Challenge, days: string[], input: NewChallenge) {
+    if (blocked) return false;
+    const now = todayDay();
+    const issue = validateChallengeEdit(input, challenge, days, now);
+    if (issue) { toast.error(issue); return false; }
+    try {
+      await action.mutateAsync({ kind: "edit", id: challenge.id, input });
+      const before = challengeProgress(challenge, days, now);
+      const after = challengeProgress({ ...challenge, ...input }, days, now);
+      if (before.status !== "achieved" && after.status === "achieved") {
+        toast.success("Achievement unlocked!", { description: input.reward ? "Reward earned: " + input.reward : input.title });
+      } else {
+        toast.success("Challenge updated.");
+      }
+      return true;
+    } catch (e) {
+      toast.error(errorMessage(e, "Could not update challenge."));
+      return false;
+    }
+  }
+
   async function toggle(challenge: Challenge, days: string[], day: string, done: boolean) {
     const now = todayDay();
     const before = challengeProgress(challenge, days, now);
@@ -98,8 +119,8 @@ export default function ChallengesPage() {
 
   function renderItem(item: typeof items[number]) {
     const { challenge, days, progress } = item;
-    return <ChallengeCard key={challenge.id} challenge={challenge} progress={progress} today={today} pending={blocked}
-      onToggle={(day, done) => void toggle(challenge, days, day, done)} onCancel={() => void cancel(challenge, days)} />;
+    return <ChallengeCard key={challenge.id} challenge={challenge} progress={progress} today={today} pending={blocked} days={days}
+      onEdit={(input) => edit(challenge, days, input)} onToggle={(day, done) => void toggle(challenge, days, day, done)} onCancel={() => void cancel(challenge, days)} />;
   }
 
   function exportChallenges() {
