@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Loader2, Tag } from "lucide-react";
 import type { Marker } from "@/types/db";
 import { cn } from "@/lib/utils";
+import { isXMarker } from "@/lib/x-notes";
 import { useMarkers } from "@/hooks/use-entries";
 
 const CHIP =
@@ -42,7 +43,7 @@ export function MarkerPicker({
               type="button"
               aria-pressed={on}
               onClick={() => toggle(m.id)}
-              className={cn(CHIP, on && CHIP_ON)}
+              className={cn(CHIP, on && CHIP_ON, isXMarker(m) && (on ? "border-destructive bg-destructive text-destructive-foreground hover:bg-destructive/90" : "border-destructive/35 text-destructive"))}
             >
               <Tag className="size-3.5" strokeWidth={on ? 2.25 : 1.75} />
               {m.name}
@@ -69,7 +70,7 @@ export function EmptyHint({ noun, href = "/settings", page = "Settings" }: { nou
 
 export function MarkerBadge({ marker }: { marker: Marker }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1 rounded-sm border border-dashed border-muted-foreground/50 bg-transparent px-2 py-0.5 text-xs font-medium text-muted-foreground">
+    <span className={cn("inline-flex max-w-full items-center gap-1 rounded-sm border border-dashed border-muted-foreground/50 bg-transparent px-2 py-0.5 text-xs font-medium text-muted-foreground", isXMarker(marker) && "border-destructive/50 text-destructive bg-destructive/5")}>
       <Tag className="size-3 shrink-0" aria-hidden="true" />
       <span className="min-w-0 break-words">{marker.name}</span>
     </span>
