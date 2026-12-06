@@ -120,9 +120,18 @@ export interface NpEntry {
   created_at: string;
 }
 
-/** What `decrypt-entries` returns: `comment` is the decrypted plaintext note. */
+/** A private observation attached to a specific person within a diary log. null means archived/unattached. */
+export interface XNote {
+  personId: number | null;
+  name: string;
+  text: string;
+}
+
+/** What `decrypt-entries` returns, with client-side decoding of structured notes. */
 export interface DecryptedEntry extends NpEntry {
   comment: string;
+  /** Extracted client-side from the encrypted note; omitted by legacy readers/fixtures. */
+  xNotes?: XNote[];
   /** Merged in from `np_entry_activities` by entry id; empty when none were logged. */
   activities: EntryActivity[];
   /** People merged in from `np_entry_people`; empty when none. */
