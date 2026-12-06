@@ -17,14 +17,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/lib/supabase";
 import { cn, errorMessage } from "@/lib/utils";
 import { downloadFile } from "@/lib/export";
+import { MONTHS, fold, grouped, periodKey, periodRange, ratingDelta, recentXEntries, type Period } from "@/lib/remoof-view";
 import type { DecryptedEntry } from "@/types/db";
 
 const METRICS = [["mood", "Mood"], ["ease", "Inner ease"], ["flow", "Flow & clarity"], ["energy", "Physical energy"]] as const;
 type Metric = typeof METRICS[number][0];
 type Ratings = Partial<Record<Metric, number>>;
 type Answers = Record<string, string>;
-type Period = { date: string; week: number; month: number; year: number };
-type Session = { id: string; anchor: string; emotions: string[]; before: Ratings; dates: Period[]; created_at: string; updated_at: string; algorithm_version: string };
+type Session = { id: string; anchor: string; emotions: string[]; before: Ratings; dates: Period[]; recentEntryIds?: number[]; created_at: string; updated_at: string; algorithm_version: string };
 type Outcome = "relief" | "same" | "harder" | "unsure";
 type Discovery = { kind: "discovery"; period: string; note: string; remembered: string; personIds: number[]; markerIds: number[]; entryIds: number[] };
 type Reflection = { kind: "reflection"; outcome: Outcome; ratings: Ratings; note: string; markerIds: number[] };
@@ -33,28 +33,14 @@ type Detail = { session: Session; events: SavedEvent[] };
 type NewDraft = { id: string; anchor: string; emotions: string[]; before: Ratings; locked: boolean; answers: Answers; rotation: number };
 const EMOTIONS = ["Sad", "Anxious", "Afraid", "Angry", "Frustrated", "Lonely", "Ashamed", "Guilty", "Overwhelmed", "Empty", "Jealous", "Confused", "Restless", "Hopeless", "Disappointed", "Numb", "Worried", "Tense"];
 const DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const OPTIONAL = [["musicalInstrument","A musical instrument"],["food","A food"],["sea","A sea"],["color","A colour"],["plant","A plant"],["animal","An animal"],["sport","A sport"]] as const;
 const OUTCOMES: Record<Outcome,string> = { relief:"I felt relief", same:"About the same", harder:"It felt harder", unsure:"Not sure yet" };
 const SELECT = "h-11 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground";
 const chip = (on:boolean) => cn("rounded-full border px-3 py-2 text-sm transition-colors", on ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:bg-accent");
 const localDate = () => format(new Date(), "yyyy-MM-dd");
 const fresh = (): NewDraft => ({ id:crypto.randomUUID(),anchor:localDate(),emotions:[],before:{},locked:false,answers:{},rotation:0 });
-const periodKey = (p:Period) => [p.year,p.month,p.week].join("-");
-function periodRange(p:Period) {
-  const start = (p.week-1)*7+1;
-  const end = Math.min(start+6,new Date(Date.UTC(p.year,p.month,0)).getUTCDate());
-  const prefix = String(p.year)+"-"+String(p.month).padStart(2,"0")+"-";
-  return { from:prefix+String(start).padStart(2,"0"), to:prefix+String(end).padStart(2,"0"), label:start+"–"+end+" "+MONTHS[p.month-1]+" "+p.year };
-}
-function grouped(dates:Period[]) { return [...new Map(dates.map(p=>[periodKey(p),p])).values()]; }
 function stamp(s:string) { return format(parseISO(s),"d MMM yyyy, HH:mm"); }
 function isComplete(a:Answers) { return [...(a.letter??"").trim()].length===1 && !!a.dayOfWeek && !!a.number && !!a.otherNumber && !!a.month; }
-function fold(s:string){return s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();}
-function matchesWords(s:string, words:string[]) {
-  const terms=fold(s).split(/[^\p{L}\p{N}]+/u);
-  return words.some(w=>terms.includes(fold(w)));
-}
 function useTabDraft<T>(key:string,init:()=>T) {
   const [value,setValue]=useState<T>(()=>{try{const raw=sessionStorage.getItem(key);return raw?JSON.parse(raw) as T:init()}catch{return init()}});
   function set(next:T){setValue(next);try{sessionStorage.setItem(key,JSON.stringify(next));}catch{/* tab storage may be blocked */}}
@@ -111,24 +97,20 @@ function Detective({owner}:{owner:string}) {
   const entries=useEntries();
   const {data:people}=usePeople();
   const {data:markers}=useMarkers();
-  const recent=useMemo(()=>{
-    const from=parseISO(d.anchor);from.setDate(from.getDate()-7);
-    const start=format(from,"yyyy-MM-dd");
-    return (entries.data??[]).filter(e=>e.entry_date>=start&&e.entry_date<=d.anchor&&matchesWords([e.comment,...(e.xNotes??[]).map(n=>n.text)].join(" "),d.emotions));
-  },[entries.data,d.anchor,d.emotions]);
+  const recent=useMemo(()=>recentXEntries(entries.data??[],d.anchor,d.emotions),[entries.data,d.anchor,d.emotions]);
   function patch(p:Partial<NewDraft>){draft.set({...d,...p})}
   function answer(key:string,value:string){patch({answers:{...d.answers,[key]:value}})}
   function toggleEmotion(word:string){const existing=d.emotions.find(w=>fold(w)===fold(word));if(existing)patch({emotions:d.emotions.filter(w=>w!==existing)});else if(d.emotions.length<12)patch({emotions:[...d.emotions,word]})}
   function addCustom(){const word=custom.trim().slice(0,80);if(word&&!d.emotions.some(w=>fold(w)===fold(word))&&d.emotions.length<12){patch({emotions:[...d.emotions,word]});setCustom("")}}
   function view(id:string){setError("");setSelectedId(id);setMode("session")}
-  function start(){setError("");setMode("new")}
+  function start(){setError("");if(!d.emotions.length&&!d.locked)patch({anchor:localDate()});setMode("new")}
   async function generate(){
     if(pendingRef.current||!isComplete(d.answers)||!d.emotions.length)return;
     pendingRef.current=true;setBusy(true);setError("");
     try{
-      const data=await request<{session:Session}>({action:"create",id:d.id,anchor:d.anchor,emotions:d.emotions,before:d.before,answers:d.answers});
+      const data=await request<{session:Session}>({action:"create",id:d.id,anchor:d.anchor,emotions:d.emotions,before:d.before,answers:d.answers,recentEntryIds:recent.map(e=>e.id)});
       draft.reset();
-      qc.setQueryData(["remoof",owner,"detail",data.session.id],{session:data.session,events:[]});
+      void qc.invalidateQueries({queryKey:["remoof",owner,"detail",data.session.id]});
       void qc.invalidateQueries({queryKey:listKey});
       view(data.session.id);
     }catch(e){setError(errorMessage(e,"Could not save your session."))}
@@ -179,7 +161,7 @@ function Detective({owner}:{owner:string}) {
         {d.locked&&<p className="flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-4"/> Emotional profile selected</p>}
       </Card>
       {d.locked&&<>
-        {recent.length>0&&<Card className="p-4"><details><summary className="cursor-pointer text-sm font-medium">Recent journal notes with matching emotion words ({recent.length})</summary><p className="my-3 text-xs text-muted-foreground">These are notes you wrote, not evidence that a person or event caused how you feel.</p><JournalList entries={recent}/></details></Card>}
+        {recent.length>0&&<Card className="p-4"><details><summary className="cursor-pointer text-sm font-medium">Recent X observations with matching emotion words ({recent.length})</summary><p className="my-3 text-xs text-muted-foreground">These are person-linked X notes you wrote. They reflect your observations, not verified information about someone else or evidence of an emotional cause.</p><JournalList entries={recent}/></details></Card>}
         <Card className="space-y-4 p-5">
           <div><h2 className="text-lg font-semibold">Dealteration form</h2><p className="mt-1 text-sm text-muted-foreground">Answer with whatever comes to mind. You can skip the optional prompts.</p></div>
           <form className="space-y-4" onSubmit={e=>{e.preventDefault();void generate()}}>
@@ -217,6 +199,7 @@ function Explore({owner,detail,entries,entriesLoading,entriesError,retryEntries,
   const selected=periods.find(p=>periodKey(p)===period);
   const range=selected?periodRange(selected):null;
   const logs=range?entries.filter(e=>e.entry_date>=range.from&&e.entry_date<=range.to):[];
+  const recentLogs=entries.filter(e=>(s.recentEntryIds??[]).includes(e.id));
   const discoveries=events.filter((e):e is SavedEvent & Discovery=>e.kind==="discovery");
   const reflections=events.filter((e):e is SavedEvent & Reflection=>e.kind==="reflection");
   const periodLabel=(key:string)=>{const p=periods.find(x=>periodKey(x)===key);return p?periodRange(p).label:"Other memories / uncertain dates"};
@@ -227,6 +210,7 @@ function Explore({owner,detail,entries,entriesLoading,entriesError,retryEntries,
       {!!Object.keys(s.before).length&&<div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{METRICS.filter(([k])=>s.before[k]!==undefined).map(([k,label])=><div key={k} className="rounded-lg bg-muted p-2 text-center"><div className="text-xs text-muted-foreground">{label} · before</div><div className="font-semibold tabular-nums">{s.before[k]}</div></div>)}</div>}
       <p className="text-xs leading-relaxed text-muted-foreground">These periods are prompts, not evidence of an emotional source. Explore only what feels useful. It is also fine if nothing comes to mind or you want to stop.</p>
     </Card>
+    {!!s.recentEntryIds?.length&&<Card className="p-4"><details><summary className="cursor-pointer text-sm font-medium">Recent X observations linked to this session ({s.recentEntryIds.length})</summary><p className="my-3 text-xs text-muted-foreground">These are the journal references selected when the session was saved. Later edits or deletions may affect them. They are your observations, not evidence of an emotional cause.</p>{entriesLoading?<p className="text-sm text-muted-foreground">Loading journal…</p>:entriesError?<Button variant="outline" onClick={retryEntries}>Retry loading journal</Button>:<JournalList entries={recentLogs}/>}</details></Card>}
     <section className="space-y-3">
       <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground"><CalendarDays className="size-4"/> Suggested periods</h2>
       {periods.length===0&&<p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">No periods were returned for this session. You can still reflect on other or uncertain memories below.</p>}
@@ -254,7 +238,7 @@ function Explore({owner,detail,entries,entriesLoading,entriesError,retryEntries,
       {reflections.map(e=><Card key={e.id} className="space-y-3 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium">{OUTCOMES[e.outcome]}</h3><span className="text-xs text-muted-foreground">{stamp(e.created_at)}</span></div>
         {e.note&&<p className="whitespace-pre-wrap break-words text-sm">{e.note}</p>}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{METRICS.filter(([k])=>e.ratings[k]!==undefined).map(([k,label])=>{
-          const after=e.ratings[k]!,before=s.before[k],delta=before===undefined?null:after-before;
+          const after=e.ratings[k]!,before=s.before[k],delta=ratingDelta(before,after);
           return <div key={k} className="rounded-lg bg-muted p-2 text-center"><div className="text-xs text-muted-foreground">{label}</div><div className="font-semibold tabular-nums">{after}</div>{delta!==null&&<div className="text-xs text-muted-foreground">{before} → {after} ({delta>0?"+":""}{delta})</div>}</div>
         })}</div>
         {!!e.markerIds.length&&<p className="text-xs text-muted-foreground">Markers: {markerNames(e.markerIds)}</p>}
