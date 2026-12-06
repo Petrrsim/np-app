@@ -55,14 +55,14 @@ export const EntryCard = memo(function EntryCard({
     <Card>
       <CardContent className="flex flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <span className="font-medium">
               {format(parseISO(entry.entry_date), "EEE, d MMM yyyy")}
               {time && (
                 <span className="ml-2 font-normal tabular-nums text-muted-foreground">{time}</span>
               )}
             </span>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
               <SuccessBadge value={entry.success_step} />
               {entry.sleep_quality && <SleepBadge value={entry.sleep_quality} />}
               {entry.activities?.map((a) => <ActivityBadge key={a.activity} value={a} />)}
