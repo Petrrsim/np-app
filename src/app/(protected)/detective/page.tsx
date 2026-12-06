@@ -12,6 +12,7 @@ import { DipsCard } from "@/components/detective/dips-card";
 import { YearAgoCard } from "@/components/detective/year-ago-card";
 import { cn } from "@/lib/utils";
 import { foldText, termsRegex } from "@/lib/search";
+import { entrySearchText } from "@/lib/x-notes";
 import { buildPoints, chronological, toDay, todayDay } from "@/lib/stats";
 import {
   BASELINE_DAYS,
@@ -77,7 +78,7 @@ export default function DetectivePage() {
     [sorted, from, week, today]
   );
   const folded = useMemo(
-    () => new Map(windowEntries.map((e) => [e.id, foldText(e.comment ?? "")])),
+    () => new Map(windowEntries.map((e) => [e.id, foldText(entrySearchText(e))])),
     [windowEntries]
   );
 
