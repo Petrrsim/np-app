@@ -1,31 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, Clock, Gift, Plus, Trophy, Loader2 } from "lucide-react";
+import { CalendarDays, Clock, Gift, Plus, Trophy, Loader2, Pencil } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { dateKey, requiredDays, validateChallenge, type NewChallenge } from "@/lib/challenges";
+import { dateKey, requiredDays, validateChallenge, validateChallengeEdit, type Challenge, type NewChallenge } from "@/lib/challenges";
 
-export function NewChallengeDialog({ today, pending, disabled, onCreate }: {
+export function NewChallengeDialog({ today, pending, disabled, onCreate, challenge, days = [] }: {
   today: number;
   pending: boolean;
   disabled: boolean;
   onCreate: (input: NewChallenge) => Promise<boolean>;
+  challenge?: Challenge;
+  days?: readonly string[];
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
       <DialogTrigger asChild>
-        <Button size="sm" disabled={disabled}><Plus /> New challenge</Button>
+        <Button size="sm" variant={challenge ? "ghost" : "default"} disabled={disabled}>
+          {challenge ? <><Pencil /> Edit</> : <><Plus /> New challenge</>}
+        </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>New challenge</DialogTitle>
-          <DialogDescription>Make a small daily commitment. Earn an achievement when you finish.</DialogDescription>
+          <DialogTitle>{challenge ? "Edit challenge" : "New challenge"}</DialogTitle>
+          <DialogDescription>{challenge ? "Update your goals and reward. Your completed days stay saved." : "Make a small daily commitment. Earn an achievement when you finish."}</DialogDescription>
         </DialogHeader>
-        {open && <ChallengeForm today={today} pending={pending} onCreate={async (input) => {
+        {open && <ChallengeForm today={today} pending={pending} challenge={challenge} days={days} onCreate={async (input) => {
           if (await onCreate(input)) setOpen(false);
         }} />}
       </DialogContent>
@@ -33,18 +37,23 @@ export function NewChallengeDialog({ today, pending, disabled, onCreate }: {
   );
 }
 
-function ChallengeForm({ today, pending, onCreate }: {
+function ChallengeForm({ today, pending, onCreate, challenge, days }: {
   today: number;
   pending: boolean;
   onCreate: (input: NewChallenge) => Promise<void>;
+  challenge?: Challenge;
+  days: readonly string[];
 }) {
-  const [title, setTitle] = useState("");
-  const [minutes, setMinutes] = useState("10");
-  const [length, setLength] = useState("2");
-  const [unit, setUnit] = useState<"days" | "weeks">("weeks");
-  const [start, setStart] = useState(dateKey(today));
-  const [cheats, setCheats] = useState(0);
-  const [reward, setReward] = useState("");
+  const initialWeeks = !challenge || challenge.duration_days % 7 === 0;
+  const [title, setTitle] = useState(challenge?.title ?? "");
+  const [minutes, setMinutes] = useState(String(challenge?.minutes_per_day ?? 10));
+  const [length, setLength] = useState(challenge ? String(challenge.duration_days / (initialWeeks ? 7 : 1)) : "2");
+  const [unit, setUnit] = useState<"days" | "weeks">(initialWeeks ? "weeks" : "days");
+  const [start, setStart] = useState(challenge?.start_date ?? dateKey(today));
+  const [cheats, setCheats] = useState(challenge?.cheat_days_per_week ?? 0);
+  const [reward, setReward] = useState(challenge?.reward ?? "");
+  const startLocked = !!challenge && days.length > 0;
+  const minStart = challenge && challenge.start_date < dateKey(today) ? challenge.start_date : dateKey(today);
   const [error, setError] = useState("");
   const duration = Number(length) * (unit === "weeks" ? 7 : 1);
   const validDuration = Number.isInteger(duration) && duration >= 1 && duration <= 365;
@@ -57,7 +66,7 @@ function ChallengeForm({ today, pending, onCreate }: {
       title: title.trim(), minutes_per_day: Number(minutes), start_date: start,
       duration_days: duration, cheat_days_per_week: cheats, reward: reward.trim(),
     };
-    const issue = validateChallenge(input, today);
+    const issue = challenge ? validateChallengeEdit(input, challenge, days, today) : validateChallenge(input, today);
     if (issue) { setError(issue); return; }
     setError("");
     await onCreate(input);
@@ -76,7 +85,8 @@ function ChallengeForm({ today, pending, onCreate }: {
         </label>
         <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
           <span className="flex items-center gap-1.5"><CalendarDays className="size-4 text-muted-foreground" /> Start date</span>
-          <Input className="min-w-0 px-2" type="date" min={dateKey(today)} value={start} onChange={(e) => setStart(e.target.value)} required disabled={pending} />
+          <Input className="min-w-0 px-2" type="date" min={minStart} value={start} onChange={(e) => setStart(e.target.value)} required disabled={pending || startLocked} />
+          {startLocked && <span className="text-xs font-normal text-muted-foreground">Fixed after your first check-in.</span>}
         </label>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -110,8 +120,9 @@ function ChallengeForm({ today, pending, onCreate }: {
           <div><p className="text-lg font-semibold tabular-nums">{Math.round(target * Number(minutes) / 60 * 10) / 10}h</p><p className="text-[11px] text-muted-foreground">Min. effort</p></div>
         </div>
       )}
+      {challenge && <p className="text-xs text-muted-foreground">Duration, daily minutes and cheat days apply to the whole challenge. Progress and achievement requirements will be recalculated; recorded days will not be removed.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <DialogFooter><Button type="submit" disabled={pending || !title.trim()}>{pending ? <Loader2 className="animate-spin" /> : <Trophy />} Start challenge</Button></DialogFooter>
+      <DialogFooter><Button type="submit" disabled={pending || !title.trim()}>{pending ? <Loader2 className="animate-spin" /> : challenge ? <Pencil /> : <Trophy />} {challenge ? "Save changes" : "Start challenge"}</Button></DialogFooter>
     </form>
   );
 }

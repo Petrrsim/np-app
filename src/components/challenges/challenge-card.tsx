@@ -4,11 +4,12 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { CalendarDays, Check, ChevronDown, Clock, Coffee, Gift, Trophy, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { NewChallengeDialog } from "@/components/challenges/new-challenge-dialog";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { dayToDate } from "@/lib/stats";
-import { dateKey, type Challenge, type ChallengeProgress, type DayStatus } from "@/lib/challenges";
+import { canEditChallenge, dateKey, type Challenge, type ChallengeProgress, type DayStatus, type NewChallenge } from "@/lib/challenges";
 
 const dayStyles: Record<DayStatus, string> = {
   done: "border-success bg-success text-success-foreground",
@@ -43,9 +44,11 @@ function DayCell({ cell, today, editable, pending, onToggle }: {
   ) : <div className={style} title={label} aria-label={label}>{inner}</div>;
 }
 
-export function ChallengeCard({ challenge, progress: p, today, pending, onToggle, onCancel }: {
+export function ChallengeCard({ challenge, progress: p, today, pending, days, onToggle, onCancel, onEdit }: {
   challenge: Challenge; progress: ChallengeProgress; today: number; pending: boolean;
+  days: readonly string[];
   onToggle: (day: string, done: boolean) => void; onCancel: () => void;
+  onEdit: (input: NewChallenge) => Promise<boolean>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const achieved = p.status === "achieved";
@@ -94,7 +97,7 @@ export function ChallengeCard({ challenge, progress: p, today, pending, onToggle
           </div>
           <div className="flex flex-wrap justify-between gap-1 text-[11px] text-muted-foreground">
             <span>{format(dayToDate(p.start), "d MMM yyyy")} – {format(dayToDate(p.end), "d MMM yyyy")}</span>
-            <span>{p.minutes} min logged</span>
+            <span>{p.minutes} min at current goal</span>
           </div>
         </div>
 
@@ -139,6 +142,7 @@ export function ChallengeCard({ challenge, progress: p, today, pending, onToggle
           <Button type="button" variant="ghost" size="sm" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="-ml-2">
             {expanded ? "Hide full calendar" : "Full calendar"} <ChevronDown className={cn("transition-transform", expanded && "rotate-180")} />
           </Button>
+          {canEditChallenge(challenge, today) && <NewChallengeDialog challenge={challenge} days={days} today={today} pending={pending} disabled={pending} onCreate={onEdit} />}
           {(active || upcoming) && (
             <AlertDialog>
               <AlertDialogTrigger asChild><Button type="button" variant="ghost" size="sm" disabled={pending} className="text-muted-foreground hover:text-destructive">Cancel challenge</Button></AlertDialogTrigger>
