@@ -1,6 +1,9 @@
 "use client";
 
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { entrySearchText } from "@/lib/x-notes";
 import type { DecryptedEntry } from "@/types/db";
 import { format } from "date-fns";
 import { ChevronDown, Search, Tag, User, X, type LucideIcon } from "lucide-react";
@@ -15,6 +18,31 @@ import { foldText } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
 export default function HistoryPage() {
+  return <Suspense fallback={<main className="mx-auto w-full max-w-2xl px-4 py-6"><div className="h-40 animate-pulse rounded-2xl bg-muted" /></main>}><HistoryRoute /></Suspense>;
+}
+
+function HistoryRoute() {
+  const id = useSearchParams()?.get("entry");
+  return id === null || id === undefined ? <HistoryListPage /> : <SingleLog id={id} />;
+}
+
+function SingleLog({ id }: { id: string }) {
+  const { data: entries, isLoading, isError } = useEntries();
+  const entry = entries?.find((e) => String(e.id) === id);
+  return (
+    <main className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 py-6">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Log</h1>
+        <Link href="/history" className="text-sm font-medium underline underline-offset-2">All history</Link>
+      </div>
+      {isLoading ? <div className="h-40 animate-pulse rounded-2xl bg-muted" /> : isError ? (
+        <p className="text-sm text-destructive">Could not load the log. Try again from History.</p>
+      ) : entry ? <EntryCard entry={entry} /> : <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">This log no longer exists.</p>}
+    </main>
+  );
+}
+
+function HistoryListPage() {
   const { data: entries, isLoading, isError, error } = useEntries();
   const [selected, setSelected] = useState<Date | undefined>();
   const { data: markers } = useMarkers();
@@ -34,7 +62,7 @@ export default function HistoryPage() {
   // instead of re-folding the whole history.
   const searching = Boolean(search);
   const foldedNotes = useMemo(
-    () => (searching && entries ? new Map(entries.map((e) => [e.id, foldText(e.comment ?? "")])) : null),
+    () => (searching && entries ? new Map(entries.map((e) => [e.id, foldText(entrySearchText(e))])) : null),
     [entries, searching]
   );
 

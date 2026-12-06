@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { xHistoryByPerson, type XHistoryItem } from "@/lib/x-notes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import {
@@ -329,6 +330,7 @@ export interface PeopleModel {
   tree: GroupTree;
   links: PersonLink[];
   stats: Map<number, PersonStats> | null;
+  xHistory: Map<number, XHistoryItem[]> | null;
   person: (id: number) => Person | undefined;
   nameOf: (id: number) => string;
   /** Groups the person is directly in, in tree order. */
@@ -346,6 +348,7 @@ export function usePeopleModel() {
   const { data: entries } = useEntries();
 
   const stats = useMemo(() => (entries ? personStats(entries) : null), [entries]);
+  const xHistory = useMemo(() => entries ? xHistoryByPerson(entries) : null, [entries]);
   const model = useMemo((): PeopleModel | null => {
     if (!people.data || !groups.data || !links.data) return null;
     const byId = new Map(people.data.map((p) => [p.id, p]));
@@ -361,6 +364,7 @@ export function usePeopleModel() {
       // Links whose people both still exist (a delete may be mid-refetch).
       links: links.data.filter((l) => byId.has(l.person_a) && byId.has(l.person_b)),
       stats,
+      xHistory,
       person: (id) => byId.get(id),
       nameOf: (id) => byId.get(id)?.name ?? "…",
       groupsOf: (id) => groupsBy.get(id) ?? [],
@@ -376,7 +380,7 @@ export function usePeopleModel() {
         return g ? groupHex(g.color) : null;
       },
     };
-  }, [people.data, groups.data, links.data, stats]);
+  }, [people.data, groups.data, links.data, stats, xHistory]);
 
   return {
     model,

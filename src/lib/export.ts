@@ -1,4 +1,5 @@
 import type { DecryptedEntry } from "@/types/db";
+import { decodeBackupNote, portableNote } from "./x-notes.ts";
 
 /** Names for the ids/keys stored on entries, so exports are readable on their own. */
 export interface ExportNames {
@@ -33,7 +34,8 @@ export function toRecord(e: DecryptedEntry, names: ExportNames) {
     activities: e.activities.map((a) => ({ activity: names.activity(a.activity), feeling: FEELING[a.feeling] })),
     people: e.people.map((p) => ({ person: names.person(p.person_id), np: NP[p.np] })),
     markers: e.markers.map(names.marker),
-    note: e.comment,
+    // Includes X notes inside the one encrypted backup payload, never as plaintext metadata.
+    note: portableNote(e, names.person),
   };
 }
 
@@ -46,8 +48,13 @@ function chronological(entries: DecryptedEntry[]) {
   );
 }
 
+export function readableRecord<T extends { note: string }>(record: T) {
+  const { note, xNotes } = decodeBackupNote(record.note);
+  return { ...record, note, x_notes: xNotes };
+}
+
 export function entriesToJson(entries: DecryptedEntry[], names: ExportNames): string {
-  return JSON.stringify(chronological(entries).map((e) => toRecord(e, names)), null, 2);
+  return JSON.stringify(chronological(entries).map((e) => readableRecord(toRecord(e, names))), null, 2);
 }
 
 function csvCell(v: unknown): string {
@@ -61,7 +68,7 @@ export function entriesToCsv(entries: DecryptedEntry[], names: ExportNames): str
 
 /** CSV from export records (also used by scripts/decrypt-backup.mjs on a Drive backup). */
 export function recordsToCsv(records: Omit<ExportRecord, "id">[]): string {
-  const header = ["date", "created_at", "mood", "energy", "flow", "success", "sleep", "activities", "people", "markers", "note"];
+  const header = ["date", "created_at", "mood", "energy", "flow", "success", "sleep", "activities", "people", "markers", "note", "x_notes"];
   const rows = records.map((r) =>
     [
       r.date,
@@ -74,7 +81,8 @@ export function recordsToCsv(records: Omit<ExportRecord, "id">[]): string {
       r.activities.map((a) => `${a.activity}: ${a.feeling}`).join("; "),
       r.people.map((p) => `${p.person}: ${p.np}`).join("; "),
       r.markers.join("; "),
-      r.note,
+      decodeBackupNote(r.note).note,
+      decodeBackupNote(r.note).xNotes.map((n) => `${n.person}${n.attached ? "" : " (archived)"}: ${n.text}`).join("\n"),
     ]
       .map(csvCell)
       .join(","),

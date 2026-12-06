@@ -9,10 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EntryFields, ENTRY_DEFAULTS, type EntryFieldsValue } from "@/components/entry-fields";
 import { firstUnrated, toEntryActivities } from "@/components/activity-picker";
 import { useActivityLookup } from "@/hooks/use-lists";
+import { encodeEntryNote, hasXMarker, savedXNotes, validateXNotes } from "@/lib/x-notes";
 import { clearEntryDraft, isDraftWorthKeeping, loadEntryDraft, saveEntryDraft } from "@/lib/entry-draft";
 import { firstUnratedPerson, toEntryPeople } from "@/components/people-picker";
 import {
   useCreateEntry,
+  useMarkers,
   useLatestMetrics,
   usePeople,
   useSleepLoggedOn,
@@ -84,6 +86,7 @@ function EntryFormBody({ initial, todayKey }: { initial: EntryFieldsValue; today
   const create = useCreateEntry();
   const { data: sleepLoggedToday } = useSleepLoggedOn(todayKey);
   const { data: people } = usePeople();
+  const { data: markers } = useMarkers();
   const activityInfo = useActivityLookup();
 
   async function handleSave() {
@@ -97,9 +100,13 @@ function EntryFormBody({ initial, todayKey }: { initial: EntryFieldsValue; today
       toast.error(`Rate ${unratedPerson}'s NP`);
       return;
     }
+    const { xNotes = [], ...rest } = fields;
+    const xError = validateXNotes(xNotes, fields.people, hasXMarker(fields.markers, markers));
+    if (xError) { toast.error(xError); return; }
     try {
       await create.mutateAsync({
-        ...fields,
+        ...rest,
+        note: encodeEntryNote(fields.note, savedXNotes(xNotes)),
         activities: toEntryActivities(fields.activities),
         people: toEntryPeople(fields.people),
         entry_date: todayKey,

@@ -2,6 +2,8 @@
 // are missing from the app, and the rows that put one back. Works on export records — the shape
 // toRecord() gives and the Drive backup stores (with `note` decrypted).
 
+import { comparableBackupNote, decodeBackupNote, restoreEntryNote } from "../src/lib/x-notes.ts";
+
 const SUCCESS = { yes: 1, neutral: 0, no: -1 };
 const SLEEP = { poor: 1, fine: 2, good: 3 };
 const FEELING = { rough: 1, ok: 2, great: 3 };
@@ -15,7 +17,7 @@ const nameKey = (s) => s.trim().toLowerCase();
  * created_at, metrics and note. Imported logs can share date + time, so the note and metrics matter.
  */
 export function fingerprint(r) {
-  return JSON.stringify([r.date, Date.parse(r.created_at), r.mood, r.energy, r.flow, r.success, r.note ?? ""]);
+  return JSON.stringify([r.date, Date.parse(r.created_at), r.mood, r.energy, r.flow, r.success, comparableBackupNote(r.note ?? "")]);
 }
 
 /** Everything restore writes, so a restored log can be checked against the backup. */
@@ -99,6 +101,9 @@ export function resolveLists(logs, lists) {
   for (const log of logs) {
     for (const a of log.activities) if (!activity.has(nameKey(a.activity))) toCreate.activities.set(nameKey(a.activity), a.activity.trim());
     for (const p of log.people) if (!person.has(nameKey(p.person))) toCreate.people.set(nameKey(p.person), p.person.trim());
+    for (const n of decodeBackupNote(log.note ?? "").xNotes) {
+      if (n.attached && !person.has(nameKey(n.person))) toCreate.people.set(nameKey(n.person), n.person.trim());
+    }
     for (const m of log.markers) if (!marker.has(nameKey(m))) toCreate.markers.set(nameKey(m), m.trim());
   }
   return {
@@ -133,7 +138,7 @@ export function restoreRows(log, maps) {
       energy: log.energy ?? 6,
       flow: log.flow ?? 6,
       success: success ?? 0,
-      note: log.note ?? "",
+      note: restoreEntryNote(log.note ?? "", maps.person),
     },
     update: {
       mood: log.mood,

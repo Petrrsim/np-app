@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { format, parseISO } from "date-fns";
+import { loggedTime } from "@/components/entry-card";
+import type { XHistoryItem } from "@/lib/x-notes";
 import { Check, ChevronLeft, Eye, EyeOff, Link2, Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { LinkTone, Person, PersonLink } from "@/types/db";
@@ -147,6 +151,7 @@ function Profile({
       </div>
 
       <div className="flex flex-col gap-5 px-5 py-4">
+        <XHistory items={model.xHistory?.get(person.id) ?? []} loading={model.xHistory === null} />
         <VibeEditor person={person} />
         <NoteEditor person={person} />
         <GroupsEditor model={model} person={person} />
@@ -154,6 +159,35 @@ function Profile({
         <Danger person={person} logCount={logCount} onDeleted={onClose} />
       </div>
     </div>
+  );
+}
+
+function XHistory({ items, loading }: { items: XHistoryItem[]; loading: boolean }) {
+  return (
+    <section className={SECTION}>
+      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-destructive">
+        <X className="size-4" /> X history{!loading && ` · ${items.length}`}
+      </h3>
+      {loading ? <p className="text-xs text-muted-foreground">Loading log history…</p> : items.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">No person-specific X notes recorded.</p>
+      ) : (
+        <ul className="space-y-2">
+          {items.map(({ entry, text }, i) => (
+            <li key={`${entry.id}-${i}`} className="space-y-2 rounded-lg border border-destructive/20 border-l-2 border-l-destructive bg-destructive/[0.03] p-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+                <time dateTime={entry.created_at} className="text-xs font-medium text-muted-foreground">
+                  {format(parseISO(entry.entry_date), "EEE, d MMM yyyy")}{loggedTime(entry) ? ` · ${loggedTime(entry)}` : " · time unavailable"}
+                </time>
+                <Link href={`/history?entry=${entry.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-destructive underline underline-offset-2">
+                  <Link2 className="size-3.5" /> Open log
+                </Link>
+              </div>
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{text}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

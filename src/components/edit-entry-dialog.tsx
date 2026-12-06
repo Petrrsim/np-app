@@ -17,8 +17,9 @@ import { Button } from "@/components/ui/button";
 import { EntryFields, type EntryFieldsValue } from "@/components/entry-fields";
 import { firstUnrated, toEntryActivities } from "@/components/activity-picker";
 import { useActivityLookup } from "@/hooks/use-lists";
+import { encodeEntryNote, hasXMarker, savedXNotes, validateXNotes } from "@/lib/x-notes";
 import { firstUnratedPerson, toEntryPeople } from "@/components/people-picker";
-import { usePeople, useUpdateEntry } from "@/hooks/use-entries";
+import { useMarkers, usePeople, useUpdateEntry } from "@/hooks/use-entries";
 
 function toFields(e: DecryptedEntry): EntryFieldsValue {
   return {
@@ -31,6 +32,7 @@ function toFields(e: DecryptedEntry): EntryFieldsValue {
     people: (e.people ?? []).map((p) => ({ ...p })),
     markers: [...(e.markers ?? [])],
     note: e.comment ?? "",
+    xNotes: (e.xNotes ?? []).map((n) => ({ ...n })),
   };
 }
 
@@ -39,6 +41,7 @@ export function EditEntryDialog({ entry }: { entry: DecryptedEntry }) {
   const [fields, setFields] = useState<EntryFieldsValue>(() => toFields(entry));
   const update = useUpdateEntry();
   const { data: people } = usePeople();
+  const { data: markers } = useMarkers();
   const activityInfo = useActivityLookup();
 
   function handleOpenChange(next: boolean) {
@@ -57,10 +60,16 @@ export function EditEntryDialog({ entry }: { entry: DecryptedEntry }) {
       toast.error(`Rate ${unratedPerson}'s NP`);
       return;
     }
+    const { xNotes = [], ...rest } = fields;
+    // Legacy marker-only logs remain editable. Newly added X requires a person-specific note.
+    const required = hasXMarker(fields.markers, markers) && (!hasXMarker(entry.markers ?? [], markers) || !!entry.xNotes?.some((n) => n.personId !== null && fields.people.some((p) => p.person_id === n.personId)));
+    const xError = validateXNotes(xNotes, fields.people, required);
+    if (xError) { toast.error(xError); return; }
     try {
       await update.mutateAsync({
         id: entry.id,
-        ...fields,
+        ...rest,
+        note: encodeEntryNote(fields.note, savedXNotes(xNotes)),
         activities: toEntryActivities(fields.activities),
         people: toEntryPeople(fields.people),
       });

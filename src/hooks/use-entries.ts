@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { edge } from "@/lib/edge";
+import { decodeEntryNote } from "@/lib/x-notes";
 import type {
   DecryptedEntry,
   EntryActivity,
@@ -68,9 +69,11 @@ async function fetchAllEntries(): Promise<DecryptedEntry[]> {
   const byId = new Map<number, DecryptedEntry>();
   for (const { entries } of results) {
     for (const e of entries ?? []) {
+      const { note, xNotes } = decodeEntryNote(e.comment ?? "");
       byId.set(e.id, {
         ...e,
-        comment: e.comment ?? "",
+        comment: note,
+        xNotes,
         sleep_quality: sleep.get(e.id) ?? null,
         activities: activities.get(e.id) ?? [],
         people: people.get(e.id) ?? [],

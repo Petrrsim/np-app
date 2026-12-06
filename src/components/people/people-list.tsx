@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { format, parseISO } from "date-fns";
 import { ArrowUpDown, Check, ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn, errorMessage } from "@/lib/utils";
@@ -36,20 +37,23 @@ function firstLine(note: string) {
 export function PeopleList({ model, onOpen }: { model: PeopleModel; onOpen: (id: number) => void }) {
   const [query, setQuery] = useState("");
   const [arranging, setArranging] = useState(false);
+  const [onlyX, setOnlyX] = useState(false);
   const reorder = useReorderList("people");
   const today = todayDay();
 
   const folded = foldText(query.trim());
   const rows = useMemo(() => {
-    if (!folded) return model.people;
-    return model.people.filter(
+    const candidates = onlyX && !arranging ? model.people.filter((p) => model.xHistory?.get(p.id)?.length) : model.people;
+    if (!folded) return candidates;
+    return candidates.filter(
       (p) =>
         foldText(p.name).includes(folded) ||
         foldText(p.note).includes(folded) ||
+        (model.xHistory?.get(p.id) ?? []).some((n) => foldText(n.text).includes(folded)) ||
         // Groups they're in directly or through a subgroup ("madeira" finds the Dance Class people).
         model.memberships(p.id).some(({ group }) => foldText(group.name).includes(folded)),
     );
-  }, [model, folded]);
+  }, [model, folded, onlyX, arranging]);
 
   function move(index: number, dir: -1 | 1) {
     const list = model.people;
@@ -88,6 +92,12 @@ export function PeopleList({ model, onOpen }: { model: PeopleModel; onOpen: (id:
         </Button>
       </div>
 
+      {!arranging && model.xHistory !== null && (
+        <button type="button" aria-pressed={onlyX} onClick={() => setOnlyX((v) => !v)}
+          className={cn("flex items-center gap-1.5 self-start rounded-md border px-3 py-1.5 text-xs font-medium", onlyX ? "border-destructive bg-destructive text-destructive-foreground" : "border-destructive/30 text-destructive")}>
+          <X className="size-3.5" /> X history · {model.people.filter((p) => model.xHistory?.get(p.id)?.length).length}
+        </button>
+      )}
       <Card className="overflow-hidden">
         {model.people.length > 6 && !arranging && (
           <div className="relative border-b border-border/70 p-2">
@@ -95,7 +105,7 @@ export function PeopleList({ model, onOpen }: { model: PeopleModel; onOpen: (id:
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search names, notes, groups"
+              placeholder="Search names, notes, groups, X"
               aria-label="Search people"
               className="h-9 border-transparent bg-muted/60 pl-9 focus-visible:bg-card"
             />
@@ -113,7 +123,7 @@ export function PeopleList({ model, onOpen }: { model: PeopleModel; onOpen: (id:
         )}
 
         {rows.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-muted-foreground">No one matches &ldquo;{query}&rdquo;.</p>
+          <p className="px-4 py-6 text-center text-sm text-muted-foreground">{onlyX && !query ? "No person-specific X notes recorded." : `No one matches “${query}”.`}</p>
         ) : (
           <ul className="divide-y divide-border/70">
             {rows.map((p) => {
@@ -123,6 +133,7 @@ export function PeopleList({ model, onOpen }: { model: PeopleModel; onOpen: (id:
               const lastNp = last ? NP_OPTIONS[last] : null;
               const preview = firstLine(p.note);
               const groups = model.groupsOf(p.id);
+              const xItems = model.xHistory?.get(p.id) ?? [];
               const list = model.people;
               return (
                 <li key={p.id} className={cn("flex items-center gap-1", p.hidden && "bg-muted/25")}>
@@ -163,6 +174,7 @@ export function PeopleList({ model, onOpen }: { model: PeopleModel; onOpen: (id:
                           {p.name}
                         </span>
                         {p.romantic && <HeartMark />}
+                        {xItems.length > 0 && <span className="shrink-0 rounded-sm border border-destructive/30 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">X · {xItems.length}</span>}
                         {groups.map((g) => (
                           <span
                             key={g.id}
@@ -213,6 +225,7 @@ export function PeopleList({ model, onOpen }: { model: PeopleModel; onOpen: (id:
                           {lastNp.label}
                         </span>
                       )}
+                      {xItems.length > 0 && <span className="text-destructive">Last X: {format(parseISO(xItems[0].entry.entry_date), "d MMM yy")}</span>}
                       <span>
                         {stats
                           ? `${stats.count} ${stats.count === 1 ? "log" : "logs"} · ${fmtAgo(today - stats.lastDay)}`

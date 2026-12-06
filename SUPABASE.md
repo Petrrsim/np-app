@@ -38,7 +38,7 @@ Checked 2026-11-24: the table has **only** these columns — `tiredness`, `comme
 `metadata` (still in `NpEntry` in src/types/db.ts) don't exist as columns; `decrypt-entries` supplies
 `comment`. An n8n `AFTER INSERT` trigger does `pg_notify` with each new row.
 
-**Encryption invariant:** notes are encrypted server-side. The client never reads
+**Encryption invariant:** notes (including person-specific X observations) are encrypted server-side. X observations are encoded together with the ordinary note in the versioned client-side `NP_ENTRY_X_V1` string envelope (`src/lib/x-notes.ts`), not stored in a separate plaintext column. The deployed edge functions treat the envelope as opaque note text; no schema or function change is needed. The client never reads
 `comment` from the table directly — it always goes through the `decrypt-entries` edge
 function, which returns `comment` as a decrypted `string`.
 
