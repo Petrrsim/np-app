@@ -327,7 +327,7 @@ SVG uses them as `var(--tie-x, #hex)` with fallbacks, like the chart colours). S
 `LevelBars` in `level-tiles.tsx`. `SuccessBadge` / `SleepBadge` / `ActivityBadge` / `PersonBadge` / `MarkerBadge` (exported from
 the picker files) render shared log-card badges. Success is shown only for −1 / +1 (solid red / green);
 neutral and missing success are omitted. Activities use tinted rounded rectangles, people use a
-neutral avatar pill with a colour-coded NP label, and markers use a dashed outline. Sleep is unchanged.
+neutral avatar pill with a colour-coded NP label, and markers use a dashed outline. Sleep uses a sharp-cornered rectangle with a thicker left border, retaining its sleep-quality colours and moon icon.
 The badge row disappears when empty. These styles apply wherever `EntryCard` is rendered.
 
 ### Data flow (Supabase)
