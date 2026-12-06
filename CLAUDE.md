@@ -440,3 +440,8 @@ metrics + note (`fingerprint` in [scripts/restore-plan.mjs](scripts/restore-plan
 a log that fails halfway is deleted again, and the run ends by reloading the history and checking every
 restored log against the backup. Note: `np_entries` has an n8n `AFTER INSERT` trigger (`pg_notify` of the
 row) that fires once per restored log.
+
+
+## Daily Challenges
+
+The protected `/challenges` page (trophy icon in the header) supports multiple parallel daily commitments, each with a start date, duration in days/weeks (1–365 days), minutes/day, 0–6 cheat days per seven-day block and optional reward. Check-ins are per local calendar date, with future dates disabled; past check-ins can be corrected until the final scheduled day. A cancellation archives the challenge and retains all check-ins. A partial final block allows floor(block length × weekly allowance / 7) skips. Each block must satisfy its own quota; no rollover between weeks. The achievement is derived from immutable challenge settings and stored dates, not a second mutable record. It appears on completing the last day when every quota is met, or after the last day if it is an allowed skip. Corrections are allowed on that last day; completed/failed challenges are read-only thereafter. The page refreshes its calendar day on focus/visibility and its Supabase queries on reconnect/focus. `src/lib/challenges.ts` contains pure scoring rules tested by Vitest; `src/hooks/use-challenges.ts` uses user-scoped TanStack Query keys and RLS-protected tables. The JSON export on Challenges is separate from the encrypted diary backup (which continues to cover diary logs only). No existing entry/encryption logic changes.
