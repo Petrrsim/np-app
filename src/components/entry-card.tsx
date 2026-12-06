@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { X } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import type { DecryptedEntry } from "@/types/db";
 import { Card, CardContent } from "@/components/ui/card";
@@ -34,6 +35,12 @@ export function loggedTime(entry: DecryptedEntry): string | null {
   if (Number.isNaN(created.getTime())) return null;
   if (format(created, "yyyy-MM-dd") !== entry.entry_date) return null;
   return format(created, "HH:mm");
+}
+
+function NoteText({ text, highlight }: { text: string; highlight: string | string[] }) {
+  return (Array.isArray(highlight) ? splitTerms(text, highlight) : splitMatches(text, highlight)).map((part, i) =>
+    part.match ? <mark key={i} className="rounded-sm bg-yellow-200/80 px-0.5 text-foreground">{part.text}</mark> : part.text,
+  );
 }
 
 // Memoized: a refetch keeps unchanged entries referentially equal (TanStack structural
@@ -86,22 +93,22 @@ export const EntryCard = memo(function EntryCard({
         </div>
 
         {entry.comment?.trim() ? (
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground/85">
-            {(Array.isArray(highlight)
-              ? splitTerms(entry.comment, highlight)
-              : splitMatches(entry.comment, highlight)
-            ).map((part, i) =>
-              part.match ? (
-                <mark key={i} className="rounded-sm bg-yellow-200/80 px-0.5 text-foreground">
-                  {part.text}
-                </mark>
-              ) : (
-                part.text
-              )
-            )}
+          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/85">
+            <NoteText text={entry.comment} highlight={highlight} />
           </p>
-        ) : (
+        ) : !entry.xNotes?.length ? (
           <p className="text-sm italic text-muted-foreground">No note</p>
+        ) : null}
+        {!!entry.xNotes?.length && (
+          <div className="space-y-2 border-t border-border pt-3">
+            <h3 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-destructive"><X className="size-4" /> X notes</h3>
+            {entry.xNotes.map((n, i) => (
+              <div key={`${n.personId}-${i}`} className="space-y-1 rounded-md border border-destructive/20 border-l-2 border-l-destructive bg-destructive/[0.03] p-2.5">
+                <p className="break-words text-xs font-semibold text-destructive">{(n.personId !== null ? nameOf(n.personId) : undefined) ?? n.name}</p>
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed"><NoteText text={n.text} highlight={highlight} /></p>
+              </div>
+            ))}
+          </div>
         )}
       </CardContent>
     </Card>
