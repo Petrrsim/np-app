@@ -116,6 +116,12 @@ basePath automatically — `manifest.ts` prefixes `/np-app` itself for the Pages
 `import-comments.mjs` / `probe-decrypt.mjs` are local one-off Supabase scripts, gitignored on purpose
 (they hardcode the login email) — keep them out of the repo.
 
+## Person-specific X notes
+
+Marker X (trimmed, case-insensitive exact match) opens a separate dialog in New Entry and on adding it in History Edit. Choose a person, explicitly rate their NP and write an observation; the selected person is also tagged on the log. A log can contain several X notes, one per person. New X-tagged logs require a nonempty note; historical marker-only logs remain editable and no old X marker is automatically attributed to a person. Removing a tag with an attached note requires removing that note first. The New Entry draft retains unsaved observations in localStorage like the ordinary note.
+
+`src/lib/x-notes.ts` encodes structured X observations in the existing encrypted comment string (versioned `NP_ENTRY_X_V1` envelope); the edge functions and DB schema are unchanged. `useEntries` decodes it into plain `comment` plus `xNotes`; shared log cards show the two separately, and History/Detective search both. People profiles show chronological X history, log date/time (when known), and links to `/history?entry=<id>`; Everyone shows counts, last date and an X-only filter. Person IDs are authoritative; archived observations retain their original name. Notes in nightly backups use a portable name-based versioned envelope inside the existing encrypted `note_encrypted` field, not plaintext metadata; restore remaps IDs by name, and CSV/JSON exports show X notes separately. Keep the pure codec free of runtime path aliases so Node backup scripts can import it.
+
 ## Architecture
 
 A personal "diary" tool recording mood/energy/flow (sliders, 1–12), success (No −1 / Neutral 0 /
