@@ -62,7 +62,7 @@ export function EditEntryDialog({ entry }: { entry: DecryptedEntry }) {
     }
     const { xNotes = [], ...rest } = fields;
     // Legacy marker-only logs remain editable. Newly added X requires a person-specific note.
-    const required = hasXMarker(fields.markers, markers) && !hasXMarker(entry.markers ?? [], markers);
+    const required = hasXMarker(fields.markers, markers) && (!hasXMarker(entry.markers ?? [], markers) || !!entry.xNotes?.some((n) => n.personId !== null && fields.people.some((p) => p.person_id === n.personId)));
     const xError = validateXNotes(xNotes, fields.people, required);
     if (xError) { toast.error(xError); return; }
     try {
