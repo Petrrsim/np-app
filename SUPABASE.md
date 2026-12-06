@@ -240,3 +240,12 @@ Consequences / rules:
    `np_entries.comment` or write `comment_encrypted` directly.
 2. Non-sensitive data (`np_profiles`, `sleep_quality`, `np_activities`, `np_entry_activities`, `np_markers`, `np_entry_markers`, `np_people`, `np_entry_people`, `np_person_groups`, `np_person_group_members`, `np_person_links`, entry deletion) may use direct table access. Person notes (`np_people.note`) also go direct and are stored as plain text — the only free text that isn't encrypted at rest.
 3. Keep `entry_date` formatted as `yyyy-MM-dd`.
+
+
+## Daily challenge tables
+
+Migration: `supabase/migrations/20261206192138_daily_challenges.sql`.
+
+- `np_challenges`: UUID id, owner `user_id`, title, minutes_per_day, start_date, duration_days, cheat_days_per_week, reward, created_at, cancelled_at. Challenge settings are immutable for the authenticated role; only cancellation may be updated.
+- `np_challenge_days`: composite PK (challenge_id, day), owner `user_id`, completed_at; composite FK (challenge_id, user_id) enforces the same owner. Owner can add/remove check-ins on uncancelled challenges; insertion is constrained to the scheduled date range and a UTC+1-day upper bound for global time zones. The app restricts check-ins to today or past days while the challenge is open.
+- RLS is enabled on both tables, authenticated ownership policies and explicit grants; anonymous access revoked. Challenges and rewards are plain text protected by RLS, not encrypted diary comments. No new Edge Functions or changes to existing diary tables. The achievement collection is computed from stored settings/check-ins. Challenges have a separate manual JSON export; the existing nightly diary backup does not include them.
