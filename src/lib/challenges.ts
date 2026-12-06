@@ -107,7 +107,7 @@ export function challengeProgress(challenge: Challenge, days: readonly string[],
 
 export type ChallengeProgress = ReturnType<typeof challengeProgress>;
 
-export function validateChallenge(input: NewChallenge, today: number): string | null {
+function validateChallengeSettings(input: NewChallenge): string | null {
   if (!input.title.trim() || input.title.trim().length > 120) return "Enter a name (1–120 characters).";
   if (!Number.isInteger(input.minutes_per_day) || input.minutes_per_day < 1 || input.minutes_per_day > 1440)
     return "Daily time must be between 1 and 1440 minutes.";
@@ -116,8 +116,35 @@ export function validateChallenge(input: NewChallenge, today: number): string | 
   if (!Number.isInteger(input.cheat_days_per_week) || input.cheat_days_per_week < 0 || input.cheat_days_per_week > 6)
     return "Choose 0–6 cheat days per week.";
   const start = toDay(input.start_date);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.start_date) || !Number.isFinite(start) || dateKey(start) !== input.start_date || start < today)
-    return "Choose a start date today or later.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.start_date) || !Number.isFinite(start) || dateKey(start) !== input.start_date)
+    return "Choose a valid start date.";
   if (input.reward.length > 500) return "Keep your reward under 500 characters.";
+  return null;
+}
+
+/** A challenge can be edited until its last scheduled day; archived results stay fixed. */
+export function canEditChallenge(challenge: Challenge, today: number): boolean {
+  return challenge.cancelled_at === null && toDay(challenge.start_date) + challenge.duration_days - 1 >= today;
+}
+
+export function validateChallenge(input: NewChallenge, today: number): string | null {
+  const issue = validateChallengeSettings(input);
+  if (issue) return issue;
+  return toDay(input.start_date) < today ? "Choose a start date today or later." : null;
+}
+
+export function validateChallengeEdit(input: NewChallenge, original: Challenge, days: readonly string[], today: number): string | null {
+  if (!canEditChallenge(original, today)) return "This challenge has already ended or been cancelled.";
+  const issue = validateChallengeSettings(input);
+  if (issue) return issue;
+  const start = toDay(input.start_date);
+  const end = start + input.duration_days - 1;
+  if (input.start_date !== original.start_date) {
+    if (days.length) return "The start date is fixed once you have recorded a check-in.";
+    if (start < today) return "Choose a new start date today or later.";
+  }
+  if (days.some((day) => toDay(day) < start || toDay(day) > end))
+    return "The new dates must include all your completed days.";
+  if (end < today) return "The challenge cannot end before today.";
   return null;
 }
