@@ -69,9 +69,9 @@ export function EmptyHint({ noun, href = "/settings", page = "Settings" }: { nou
 
 export function MarkerBadge({ marker }: { marker: Marker }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-foreground/15 bg-foreground/[0.06] px-2.5 py-0.5 text-xs font-medium text-foreground/80">
-      <Tag className="size-3" />
-      {marker.name}
+    <span className="inline-flex max-w-full items-center gap-1 rounded-sm border border-dashed border-muted-foreground/50 bg-transparent px-2 py-0.5 text-xs font-medium text-muted-foreground">
+      <Tag className="size-3 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 break-words">{marker.name}</span>
     </span>
   );
 }
