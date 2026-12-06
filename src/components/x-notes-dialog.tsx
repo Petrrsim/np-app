@@ -1,9 +1,10 @@
 "use client";
 
-import { X, Plus } from "lucide-react";
+import { X } from "lucide-react";
 import type { Person, PersonNp, XNote } from "@/types/db";
 import type { PersonDraft } from "@/components/people-picker";
 import { NP_OPTIONS } from "@/components/people-picker";
+import { PersonSelect } from "@/components/person-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -80,14 +81,7 @@ export function XNotesDialog({
             );
           })}
           {candidates.length > 0 ? (
-            <label className="flex flex-col gap-1.5 text-xs font-medium">
-              <span className="flex items-center gap-1"><Plus className="size-3.5" /> {notes.length ? "Add another person" : "Who was involved?"}</span>
-              <select value="" onChange={(e) => { if (e.target.value) add(Number(e.target.value)); }}
-                className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground">
-                <option value="" disabled>Select person…</option>
-                {candidates.map((p) => <option key={p.id} value={p.id}>{p.name}{taggedIds.has(p.id) ? " (on this log)" : ""}</option>)}
-              </select>
-            </label>
+            <PersonSelect candidates={candidates} label={notes.length ? "Add another person" : "Who was involved?"} onSelect={add} taggedIds={taggedIds} />
           ) : !notes.length && (
             <p className="text-sm text-muted-foreground">{people ? "Add a person on the People page first." : "Loading people…"}</p>
           )}
