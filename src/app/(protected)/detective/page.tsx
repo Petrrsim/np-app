@@ -3,7 +3,7 @@
 import { useState, useRef, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, History, Loader2, Plus, ScanSearch } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, History, Loader2, Plus, ScanSearch, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/auth-context";
 import { useEntries, usePeople, useMarkers } from "@/hooks/use-entries";
@@ -12,6 +12,7 @@ import { PersonSelect } from "@/components/person-select";
 import { MarkerPicker } from "@/components/marker-picker";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/lib/supabase";
@@ -123,11 +124,33 @@ function Detective({owner}:{owner:string}) {
     void qc.invalidateQueries({queryKey:["remoof",owner,"detail",selectedId]});
     toast.success("Saved to your Detective session.");
   }
+  async function deleteSession(id:string){
+    await request<{ok:true}>({action:"delete",id});
+    await qc.cancelQueries({queryKey:listKey});
+    const detailKey=["remoof",owner,"detail",id];
+    await qc.cancelQueries({queryKey:detailKey});
+    qc.setQueryData<{sessions:Session[]}>(listKey,old=>old?{sessions:old.sessions.filter(s=>s.id!==id)}:old);
+    if(selectedId===id){setMode("home");setSelectedId("");setError("")}
+    qc.removeQueries({queryKey:detailKey});
+    try{
+      const discoveryPrefix="np.remoof.discovery."+owner+"."+id+".";
+      const afterKey="np.remoof.after."+owner+"."+id;
+      for(let i=sessionStorage.length-1;i>=0;i--){
+        const key=sessionStorage.key(i);
+        if(key&&(key.startsWith(discoveryPrefix)||key===afterKey))sessionStorage.removeItem(key);
+      }
+    }catch{/* tab storage may be blocked */}
+    void qc.invalidateQueries({queryKey:listKey});
+    toast.success("Remoof session deleted.");
+  }
   const names=(ids:number[],source:{id:number;name:string}[]|undefined)=>ids.map(id=>source?.find(p=>p.id===id)?.name??"Archived item").join(" · ");
   return <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-semibold tracking-tight">Detective</h1><p className="mt-1 text-sm text-muted-foreground">Remoof · a guided space for exploring feelings and memories.</p></div>
-      {mode!=="home"&&<Button variant="outline" size="sm" onClick={()=>{setMode("home");setError("")}} disabled={busy}><ArrowLeft/> Sessions</Button>}
+      {mode!=="home"&&<div className="flex items-center gap-2">
+        {mode==="session"&&detail.data&&<DeleteSessionButton id={selectedId} onDelete={deleteSession}/>}
+        <Button variant="outline" size="sm" onClick={()=>{setMode("home");setError("")}} disabled={busy}><ArrowLeft/> Sessions</Button>
+      </div>}
     </header>
     {mode==="home"&&<>
       <Card className="space-y-5 p-5 sm:p-7">
@@ -140,9 +163,12 @@ function Detective({owner}:{owner:string}) {
       {list.isPending&&<div className="p-5 text-sm text-muted-foreground"><Loader2 className="mr-2 inline size-4 animate-spin"/> Loading sessions…</div>}
       {list.isError&&<Card className="space-y-2 p-4"><p role="alert" className="text-sm text-destructive">{errorMessage(list.error,"Could not load sessions.")}</p><Button variant="outline" onClick={()=>void list.refetch()}>Retry</Button></Card>}
       {list.data?.sessions.length===0&&<Card className="border-dashed p-5 text-sm text-muted-foreground">Your saved sessions will appear here.</Card>}
-      {list.data?.sessions.map(s=><button type="button" key={s.id} onClick={()=>view(s.id)} className="block w-full text-left"><Card className="flex items-center justify-between gap-3 p-4 transition-colors hover:bg-accent">
-        <div className="min-w-0"><p className="font-medium break-words">{s.emotions.join(" · ")}</p><p className="mt-1 text-xs text-muted-foreground">{stamp(s.created_at)} · {grouped(s.dates).length} suggested periods</p></div><ArrowRight className="size-4 shrink-0 text-muted-foreground"/>
-      </Card></button>)}</section>
+      {list.data?.sessions.map(s=><Card key={s.id} className="flex items-center gap-1 p-2">
+        <button type="button" onClick={()=>view(s.id)} className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl p-2 text-left transition-colors hover:bg-accent">
+          <div className="min-w-0"><p className="font-medium break-words">{s.emotions.join(" · ")}</p><p className="mt-1 text-xs text-muted-foreground">{stamp(s.created_at)} · {grouped(s.dates).length} suggested periods</p></div><ArrowRight className="size-4 shrink-0 text-muted-foreground"/>
+        </button>
+        <DeleteSessionButton id={s.id} onDelete={deleteSession}/>
+      </Card>)}</section>
     </>}
     {mode==="new"&&<>
       <div className="grid grid-cols-3 gap-2 text-xs font-medium">
@@ -298,4 +324,33 @@ function ReflectionEditor({storageKey,append}:{storageKey:string;append:(id:stri
     {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
     <Button className="w-full" disabled={busy||!d.outcome} onClick={()=>void save()}>{busy?<Loader2 className="animate-spin"/>:<Check/>} Save reflection</Button>
   </Card>
+}
+function DeleteSessionButton({id,onDelete}:{id:string;onDelete:(id:string)=>Promise<void>}){
+  const [open,setOpen]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const pending=useRef(false);
+  async function confirm(){
+    if(pending.current)return;
+    pending.current=true;setBusy(true);setError("");
+    try{await onDelete(id);setOpen(false)}
+    catch(e){setError(errorMessage(e,"Could not delete the session. Please try again."))}
+    finally{pending.current=false;setBusy(false)}
+  }
+  return <AlertDialog open={open} onOpenChange={next=>{if(!pending.current){setOpen(next);setError("")}}}>
+    <AlertDialogTrigger asChild>
+      <Button type="button" variant="ghost" size="icon" aria-label="Delete Remoof session" title="Delete Remoof session" className="shrink-0 text-muted-foreground hover:text-destructive"><Trash2 className="size-4"/></Button>
+    </AlertDialogTrigger>
+    <AlertDialogContent>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Delete this Remoof session?</AlertDialogTitle>
+        <AlertDialogDescription>This permanently deletes the session and its saved discoveries and reflections. Your original NP journal entries will not be deleted. This cannot be undone.</AlertDialogDescription>
+      </AlertDialogHeader>
+      {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+      <AlertDialogFooter>
+        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+        <AlertDialogAction disabled={busy} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={e=>{e.preventDefault();void confirm()}}>{busy?<Loader2 className="animate-spin"/>:<Trash2/>}{busy?"Deleting…":"Delete session"}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
 }
