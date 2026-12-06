@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { xHistoryByPerson, type XHistoryItem } from "@/lib/x-notes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import {
@@ -321,8 +322,6 @@ export function useDeleteLink() {
 }
 
 /** Everything the People page shows, with lookups. `stats` is null until the history loads. */
-import { xHistoryByPerson, type XHistoryItem } from "@/lib/x-notes";
-
 export interface PeopleModel {
   /** Saved order, hidden people last. */
   people: Person[];
