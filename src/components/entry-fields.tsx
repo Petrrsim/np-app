@@ -1,8 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Activity, Moon, Tag, User, type LucideIcon } from "lucide-react";
-import type { SleepQuality, SuccessStep } from "@/types/db";
+import { Activity, Moon, Tag, User, X, type LucideIcon } from "lucide-react";
+import type { SleepQuality, SuccessStep, XNote } from "@/types/db";
 import { cn } from "@/lib/utils";
 import { MetricSlider } from "@/components/metric-slider";
 import { SuccessButtons } from "@/components/success-buttons";
@@ -11,6 +11,10 @@ import { ActivityPicker, type ActivityDraft } from "@/components/activity-picker
 import { PeoplePicker, type PersonDraft } from "@/components/people-picker";
 import { MarkerPicker } from "@/components/marker-picker";
 import { Textarea } from "@/components/ui/textarea";
+import { XNotesDialog } from "@/components/x-notes-dialog";
+import { useMarkers, usePeople } from "@/hooks/use-entries";
+import { hasXMarker, savedXNotes } from "@/lib/x-notes";
+import { toast } from "sonner";
 
 export interface EntryFieldsValue {
   mood: number;
@@ -26,6 +30,8 @@ export interface EntryFieldsValue {
   /** Picked marker ids. */
   markers: number[];
   note: string;
+  /** Person-specific observations stored within the encrypted diary note. */
+  xNotes?: XNote[];
 }
 
 export const ENTRY_DEFAULTS: EntryFieldsValue = {
@@ -38,6 +44,7 @@ export const ENTRY_DEFAULTS: EntryFieldsValue = {
   people: [],
   markers: [],
   note: "",
+  xNotes: [],
 };
 
 type Extra = "sleep" | "activities" | "people" | "markers";
@@ -128,6 +135,41 @@ export function EntryFields({
   fill?: boolean;
 }) {
   const [open, setOpen] = useState<Extra | null>(null);
+  const [xOpen, setXOpen] = useState(false);
+  const { data: markers } = useMarkers();
+  const { data: people } = usePeople();
+  const xNotes = value.xNotes ?? [];
+  const hasX = hasXMarker(value.markers, markers);
+  const xCount = savedXNotes(xNotes).length;
+
+  function openXNotes() {
+    // With just one tagged person the editor can be ready immediately; multiple people require an explicit choice.
+    if (!xNotes.length && value.people.length === 1) {
+      const p = people?.find((p) => p.id === value.people[0].person_id);
+      if (p) onChange({ xNotes: [{ personId: p.id, name: p.name, text: "" }] });
+    }
+    setXOpen(true);
+  }
+
+  function changeMarkers(ids: number[]) {
+    const nextX = hasXMarker(ids, markers);
+    if (hasX && !nextX) {
+      if (xCount) { toast.error("Remove the X notes before removing marker X."); return; }
+      onChange({ markers: ids, xNotes: [] });
+    } else {
+      onChange({ markers: ids });
+      if (!hasX && nextX) { setOpen(null); openXNotes(); }
+    }
+  }
+
+  function changePeople(next: PersonDraft[]) {
+    const dropped = (id: number | null) => value.people.some((p) => p.person_id === id) && !next.some((p) => p.person_id === id);
+    if (xNotes.some((n) => dropped(n.personId) && n.text.trim())) {
+      toast.error("Remove this person’s X note before untagging them.");
+      return;
+    }
+    onChange({ people: next, xNotes: xNotes.filter((n) => !dropped(n.personId)) });
+  }
   const panelId = useId();
   const sleep = value.sleep ? SLEEP_OPTIONS[value.sleep] : null;
   const buttons: ExtraButton[] = [
@@ -187,13 +229,21 @@ export function EntryFields({
             {open === "activities" && (
               <ActivityPicker value={value.activities} onChange={(v) => onChange({ activities: v })} />
             )}
-            {open === "people" && <PeoplePicker value={value.people} onChange={(v) => onChange({ people: v })} />}
+            {open === "people" && <PeoplePicker value={value.people} onChange={changePeople} />}
             {open === "markers" && (
-              <MarkerPicker value={value.markers} onChange={(v) => onChange({ markers: v })} />
+              <MarkerPicker value={value.markers} onChange={changeMarkers} />
             )}
           </div>
         )}
       </div>
+      {(hasX || xNotes.length > 0) && (
+        <button type="button" onClick={openXNotes} className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm font-medium text-destructive">
+          <span className="flex items-center gap-1.5"><X className="size-4" /> X notes</span>
+          <span className="text-xs">{xCount ? `${xCount} ${xCount === 1 ? "person" : "people"} · Edit` : "Add observation"}</span>
+        </button>
+      )}
+      <XNotesDialog open={xOpen} onOpenChange={setXOpen} notes={xNotes} tagged={value.people} people={people}
+        onChange={(notes, tagged) => onChange({ xNotes: notes, people: tagged })} />
       <div className={cn("flex flex-col gap-2", fill && "max-sm:max-h-32 max-sm:flex-1")}>
         {/* Phones: the placeholder stands in for the label to save a row. */}
         <span className="text-sm font-medium max-sm:sr-only">Note</span>
