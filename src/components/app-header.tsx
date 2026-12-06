@@ -13,8 +13,8 @@ const links: { href: string; label: string; short?: string; Icon?: LucideIcon }[
   { href: "/history", label: "History", Icon: History },
   { href: "/dashboard", label: "Dashboard", Icon: ChartSpline },
   { href: "/people", label: "People", Icon: UsersRound },
-  { href: "/detective", label: "Detective", Icon: ScanSearch },
   { href: "/challenges", label: "Challenges", Icon: Trophy },
+  { href: "/detective", label: "Detective", Icon: ScanSearch },
 ];
 
 export function AppHeader() {
