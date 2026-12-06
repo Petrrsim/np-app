@@ -55,6 +55,7 @@ export function useChallenges() {
 
 type Action =
   | { kind: "create"; input: NewChallenge }
+  | { kind: "edit"; id: string; input: NewChallenge }
   | { kind: "toggle"; id: string; day: string; done: boolean }
   | { kind: "cancel"; id: string };
 
@@ -73,6 +74,14 @@ export function useChallengeAction() {
         if (error) throw error;
         qc.setQueryData<ChallengeData>(key, (old) => old ? {
           ...old, challenges: [...old.challenges.filter((c) => c.id !== data.id), data],
+        } : old);
+      } else if (action.kind === "edit") {
+        const { data, error } = await supabase.from("np_challenges").update(action.input)
+          .eq("user_id", id).eq("id", action.id).is("cancelled_at", null)
+          .select("id, title, minutes_per_day, start_date, duration_days, cheat_days_per_week, reward, created_at, cancelled_at").single();
+        if (error) throw error;
+        qc.setQueryData<ChallengeData>(key, (old) => old ? {
+          ...old, challenges: old.challenges.map((c) => c.id === data.id ? data : c),
         } : old);
       } else if (action.kind === "toggle") {
         if (action.done) {
