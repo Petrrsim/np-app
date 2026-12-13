@@ -75,18 +75,14 @@ function ExtrasBar({
   open,
   onToggle,
   panelId,
-  important,
-  onImportantToggle,
 }: {
   buttons: ExtraButton[];
   open: Extra | null;
   onToggle: (key: Extra) => void;
   panelId: string;
-  important: boolean;
-  onImportantToggle: () => void;
 }) {
   return (
-    <div className="grid grid-cols-5 gap-2">
+    <div className="grid grid-cols-4 gap-2">
       {buttons.map(({ key, label, Icon, filled, iconClass, badge }) => {
         const on = open === key;
         return (
@@ -121,19 +117,6 @@ function ExtrasBar({
           </button>
         );
       })}
-      <button
-        type="button"
-        aria-label="Mark entry as important"
-        aria-pressed={important}
-        onClick={onImportantToggle}
-        className={cn(
-          "relative flex h-14 max-sm:h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-border bg-card px-1 text-[11px] font-medium text-muted-foreground transition-all duration-200 hover:bg-accent active:scale-[0.97] sm:text-xs",
-          important && "border-black bg-black/10 text-black ring-1 ring-black",
-        )}
-      >
-        <span aria-hidden="true" className="flex size-4.5 items-center justify-center text-lg font-extrabold leading-none text-black">!</span>
-        <span className="max-w-full truncate">Important</span>
-      </button>
     </div>
   );
 }
@@ -236,8 +219,6 @@ export function EntryFields({
           open={open}
           onToggle={(key) => setOpen((o) => (o === key ? null : key))}
           panelId={panelId}
-          important={value.important}
-          onImportantToggle={() => onChange({ important: !value.important })}
         />
         {open && (
           <div id={panelId}>
@@ -266,12 +247,26 @@ export function EntryFields({
       )}
       <XNotesDialog open={xOpen} onOpenChange={setXOpen} notes={xNotes} tagged={value.people} people={people}
         onChange={(notes, tagged) => onChange({ xNotes: notes, people: tagged })} />
-      <div className={cn("flex flex-col gap-2", fill && "max-sm:max-h-32 max-sm:flex-1")}>
-        {/* Phones: the placeholder stands in for the label to save a row. */}
-        <span className="text-sm font-medium max-sm:sr-only">Note</span>
+      <div className={cn("flex flex-col gap-1", fill && "max-sm:min-h-28 max-sm:max-h-32 max-sm:flex-1")}>
+        <div className="flex shrink-0 items-center justify-between">
+          <span className="text-sm font-medium">Note</span>
+          <button
+            type="button"
+            aria-label="Mark entry as important"
+            aria-pressed={value.important}
+            title="Important entry"
+            onClick={() => onChange({ important: !value.important })}
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-xl font-extrabold leading-none text-black transition-colors hover:bg-accent active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
+              value.important && "border-black bg-black/10 ring-1 ring-inset ring-black",
+            )}
+          >
+            <span aria-hidden="true">!</span>
+          </button>
+        </div>
         <Textarea
           aria-label="Note"
-          className={cn(fill && "max-sm:min-h-18 max-sm:flex-1")}
+          className={cn(fill && "max-sm:h-18 max-sm:min-h-18 max-sm:flex-1 max-sm:resize-none")}
           value={value.note}
           onChange={(e) => onChange({ note: e.target.value })}
           placeholder="What's up bro?"
