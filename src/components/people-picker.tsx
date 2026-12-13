@@ -177,7 +177,7 @@ export function PersonBadge({ name, np }: { name: string; np: PersonNp }) {
 
 const CHIP_ON = "border-foreground bg-foreground text-background hover:bg-foreground/90";
 
-/** People filter chips for History: shows each person with how many logs include them. */
+/** Search-first History filter: selected people remain visible as removable chips. */
 export function PeopleFilter({
   people,
   counts,
@@ -189,28 +189,47 @@ export function PeopleFilter({
   value: number[];
   onChange: (value: number[]) => void;
 }) {
-  const picked = new Set(value);
+  const candidates = useMemo(() => {
+    const picked = new Set(value);
+    // Prioritize people with the most logs in the current date / note / marker / ! scope.
+    // Keep hidden people and zero-count matches available for historical searches.
+    return people
+      .filter((p) => !picked.has(p.id))
+      .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+  }, [people, counts, value]);
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {people.map((p) => {
-        const on = picked.has(p.id);
-        const count = counts.get(p.id) ?? 0;
-        return (
-          <button
-            key={p.id}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange(on ? value.filter((v) => v !== p.id) : [...value, p.id])}
-            className={cn(CHIP, on && CHIP_ON, !on && count === 0 && "opacity-50")}
-          >
-            <User className="size-3.5" strokeWidth={on ? 2.25 : 1.75} />
-            {p.name}
-            <span className={cn("tabular-nums", on ? "text-background/70" : "text-muted-foreground/70")}>
-              {count}
-            </span>
-          </button>
-        );
-      })}
+    <div className="flex w-full min-w-0 flex-col gap-2">
+      <PersonSelect
+        candidates={candidates}
+        label={value.length ? "Add another person" : "Filter by person"}
+        counts={counts}
+        onSelect={(id) => {
+          if (!value.includes(id)) onChange([...value, id]);
+        }}
+      />
+      {value.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {value.map((id) => {
+            const name = people.find((p) => p.id === id)?.name ?? "Unknown person";
+            const count = counts.get(id) ?? 0;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-label={"Remove " + name + " filter"}
+                onClick={() => onChange(value.filter((v) => v !== id))}
+                className={cn(CHIP, CHIP_ON, "min-w-0 max-w-full")}
+              >
+                <User className="size-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
+                <span className="min-w-0 break-words">{name}</span>
+                <span className="shrink-0 tabular-nums text-background/70">{count}</span>
+                <X className="size-3 shrink-0" aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

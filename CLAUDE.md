@@ -141,9 +141,13 @@ optional markers (user-defined tags), an independent important flag (`!`) and an
 per day are normal (e.g. morning + afternoon). **New Entry** (`/`) always logs for today; **History**
 lists logs newest→oldest with per-log edit/delete and five combinable filters: a calendar date,
 a word search over notes, an important-only `!` toggle, a marker filter and a person filter (chips with counts; a log must carry every selected
-marker and include every selected person). The marker / person chips are collapsed behind
+marker and include every selected person). The marker / person filters are collapsed behind
 "Markers" / "People" toggle badges under the search (picked count on the badge); tapping one
-opens its chip panel (one at a time, with Clear).
+opens its panel (one at a time, with Clear). Markers use chips; People uses the shared search-first
+`PersonSelect` with up to five suggestions, sorted by the number of logs in the current date / note /
+marker / important scope (saved order breaks ties). Each result shows its log count; selected people
+appear as removable chips with counts, and all selected people must still match. Hidden people and
+zero-count candidates remain searchable so historical filters are not restricted to visible people.
 
 History search: client-side over the already-decrypted `comment` (no server query — notes are
 encrypted at rest). Matching is case- and diacritic-insensitive and substring-based ("uz" finds
@@ -245,7 +249,7 @@ New Entry behaviour:
   person's NP with Low/OK/Great tiles; saving is blocked until all are rated), but the list lives
   in the DB like markers (`np_people`, via `usePeople`; added on the People page). Stored in
   `np_entry_people` (merged into `DecryptedEntry.people`); resets to `[]` after saving. Colours reuse the `--feel-*` tokens; battery icons.
-  `PersonSelect` (shared with the X dialog and History Edit) is a compact search-first combobox, not a native dropdown.
+  `PersonSelect` (shared with the X dialog, History Edit and History People filter) is a compact search-first combobox, not a native dropdown.
   It shows up to five suggestions (or matching names) with no long scrolling list. Empty queries retain usage-based order
   (`rankByUse` in people.ts: most logged in the last 90 days, then overall, then saved order); search matches all available
   names case- and accent-insensitively, with partial words in any order and stronger matches first (`searchPeople` in search.ts).

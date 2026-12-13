@@ -8,17 +8,20 @@ import { cn } from "@/lib/utils";
 
 const MAX_RESULTS = 5;
 
-/** Search-first person chooser, shared by ordinary entries and X observations. */
+/** Search-first person chooser, shared by entries, X observations and History filters. */
 export function PersonSelect({
   candidates,
   label,
   onSelect,
   taggedIds,
+  counts,
 }: {
   candidates: Pick<Person, "id" | "name">[];
   label: string;
   onSelect: (id: number) => void;
   taggedIds?: ReadonlySet<number>;
+  /** Optional log counts for the History filter. */
+  counts?: ReadonlyMap<number, number>;
 }) {
   const inputId = useId();
   const listId = useId();
@@ -142,6 +145,11 @@ export function PersonSelect({
                 </span>
                 <span className="min-w-0 flex-1 break-words">{person.name}</span>
                 {taggedIds?.has(person.id) && <span className="shrink-0 text-[11px] text-muted-foreground">On this log</span>}
+                {counts && (
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    {counts.get(person.id) ?? 0} {(counts.get(person.id) ?? 0) === 1 ? "log" : "logs"}
+                  </span>
+                )}
                 <Plus className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
             ))}
