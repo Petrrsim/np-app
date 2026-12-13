@@ -48,6 +48,7 @@ function HistoryListPage() {
   const { data: markers } = useMarkers();
   const [query, setQuery] = useState("");
   const [markerIds, setMarkerIds] = useState<number[]>([]);
+  const [importantOnly, setImportantOnly] = useState(false);
   const { data: people } = usePeople();
   const [personIds, setPersonIds] = useState<number[]>([]);
   const search = useDeferredValue(query.trim());
@@ -56,7 +57,7 @@ function HistoryListPage() {
   const toggleFilter = (kind: FilterKind) => setOpenFilter((o) => (o === kind ? null : kind));
   const panelId = useId();
 
-  // Date + word filter first; each chip filter's counts are then taken after the *other*
+  // Date + word + important filter first; each chip filter's counts are then taken after the *other*
   // chip filter, so they show how many logs that chip would leave.
   // Notes folded once (lazily, on first search) so each keystroke is a plain substring scan
   // instead of re-folding the whole history.
@@ -66,14 +67,14 @@ function HistoryListPage() {
     [entries, searching]
   );
 
-  const byDateAndText = useMemo(() => {
+  const byDateTextAndImportance = useMemo(() => {
     if (!entries) return [];
     const key = selected ? format(selected, "yyyy-MM-dd") : null;
     const q = foldText(search);
     return entries.filter(
-      (e) => (!key || e.entry_date === key) && (!q || (foldedNotes?.get(e.id) ?? "").includes(q))
+      (e) => (!key || e.entry_date === key) && (!q || (foldedNotes?.get(e.id) ?? "").includes(q)) && (!importantOnly || e.is_important === true)
     );
-  }, [entries, selected, search, foldedNotes]);
+  }, [entries, selected, search, foldedNotes, importantOnly]);
 
   // A log must carry every picked marker / include every picked person.
   const hasMarkers = (e: DecryptedEntry) => markerIds.every((id) => e.markers?.includes(id));
@@ -81,14 +82,14 @@ function HistoryListPage() {
     personIds.every((id) => e.people?.some((p) => p.person_id === id));
 
   const byMarkers = useMemo(
-    () => (markerIds.length === 0 ? byDateAndText : byDateAndText.filter(hasMarkers)),
+    () => (markerIds.length === 0 ? byDateTextAndImportance : byDateTextAndImportance.filter(hasMarkers)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [byDateAndText, markerIds]
+    [byDateTextAndImportance, markerIds]
   );
   const byPeople = useMemo(
-    () => (personIds.length === 0 ? byDateAndText : byDateAndText.filter(hasPeople)),
+    () => (personIds.length === 0 ? byDateTextAndImportance : byDateTextAndImportance.filter(hasPeople)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [byDateAndText, personIds]
+    [byDateTextAndImportance, personIds]
   );
   const filtered = useMemo(
     () => (personIds.length === 0 ? byMarkers : byMarkers.filter(hasPeople)),
@@ -110,11 +111,12 @@ function HistoryListPage() {
     return counts;
   }, [byMarkers]);
 
-  const filtering = Boolean(search) || markerIds.length > 0 || personIds.length > 0;
+  const filtering = Boolean(search) || markerIds.length > 0 || personIds.length > 0 || importantOnly;
   const criteria = [
     search && `“${search}”`,
     markerIds.length > 0 && "these markers",
     personIds.length > 0 && "these people",
+    importantOnly && "the important flag (!)",
   ].filter(Boolean);
   const emptyMessage = filtering
     ? `No logs match ${criteria.join(" + ")}${selected ? " on this day" : ""}.`
@@ -159,43 +161,54 @@ function HistoryListPage() {
         )}
       </div>
 
-      {((markers && markers.length > 0) || (people && people.length > 0)) && (
-        <div className="mb-4 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {markers && markers.length > 0 && (
-              <FilterToggle
-                label="Markers"
-                Icon={Tag}
-                picked={markerIds.length}
-                open={openFilter === "markers"}
-                panelId={panelId}
-                onClick={() => toggleFilter("markers")}
-              />
-            )}
-            {people && people.length > 0 && (
-              <FilterToggle
-                label="People"
-                Icon={User}
-                picked={personIds.length}
-                open={openFilter === "people"}
-                panelId={panelId}
-                onClick={() => toggleFilter("people")}
-              />
-            )}
-          </div>
-
-          {openFilter === "markers" && markers && markers.length > 0 && (
-            <FilterPanel id={panelId} onClear={markerIds.length > 0 ? () => setMarkerIds([]) : undefined}>
-              <MarkerFilter markers={markers} counts={markerCounts} value={markerIds} onChange={setMarkerIds} />
-            </FilterPanel>
+      <div className="mb-4 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {markers && markers.length > 0 && (
+            <FilterToggle
+              label="Markers"
+              Icon={Tag}
+              picked={markerIds.length}
+              open={openFilter === "markers"}
+              panelId={panelId}
+              onClick={() => toggleFilter("markers")}
+            />
           )}
-          {openFilter === "people" && people && people.length > 0 && (
-            <FilterPanel id={panelId} onClear={personIds.length > 0 ? () => setPersonIds([]) : undefined}>
-              <PeopleFilter people={people} counts={personCounts} value={personIds} onChange={setPersonIds} />
-            </FilterPanel>
+          {people && people.length > 0 && (
+            <FilterToggle
+              label="People"
+              Icon={User}
+              picked={personIds.length}
+              open={openFilter === "people"}
+              panelId={panelId}
+              onClick={() => toggleFilter("people")}
+            />
           )}
+          <button
+            type="button"
+            aria-label="Show only important logs"
+            aria-pressed={importantOnly}
+            title="Important logs"
+            onClick={() => setImportantOnly((value) => !value)}
+            className={cn(
+              "inline-flex h-8 min-w-8 items-center justify-center rounded-full border border-border bg-card px-3 text-base font-extrabold leading-none text-black transition-colors hover:bg-accent active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
+              importantOnly && "border-black bg-black/10 ring-1 ring-inset ring-black",
+            )}
+          >
+            <span aria-hidden="true">!</span>
+          </button>
         </div>
-      )}
+
+        {openFilter === "markers" && markers && markers.length > 0 && (
+          <FilterPanel id={panelId} onClear={markerIds.length > 0 ? () => setMarkerIds([]) : undefined}>
+            <MarkerFilter markers={markers} counts={markerCounts} value={markerIds} onChange={setMarkerIds} />
+          </FilterPanel>
+        )}
+        {openFilter === "people" && people && people.length > 0 && (
+          <FilterPanel id={panelId} onClear={personIds.length > 0 ? () => setPersonIds([]) : undefined}>
+            <PeopleFilter people={people} counts={personCounts} value={personIds} onChange={setPersonIds} />
+          </FilterPanel>
+        )}
+      </div>
 
       {filtering && !isLoading && !isError && filtered.length > 0 && (
         <p className="mb-3 text-sm text-muted-foreground">
@@ -225,7 +238,7 @@ function HistoryListPage() {
 
       {/* Keyed by the filters so a new filter starts again from the first chunk. */}
       <EntryList
-        key={`${selected?.getTime() ?? ""}|${search}|${markerIds.join(",")}|${personIds.join(",")}`}
+        key={`${selected?.getTime() ?? ""}|${search}|${markerIds.join(",")}|${personIds.join(",")}|${importantOnly}`}
         entries={filtered}
         highlight={search}
       />
