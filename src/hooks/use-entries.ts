@@ -52,14 +52,14 @@ async function fetchAllEntries(): Promise<DecryptedEntry[]> {
 
   const total = count ?? 0;
   const decryptPages = Math.max(1, Math.ceil(total / DECRYPT_STRIDE));
-  const sleepPages = Array.from({ length: Math.max(1, Math.ceil(total / PAGE_SIZE)) }, (_, i) => i);
-  const [results, sleep, activities, markers, people] = await Promise.all([
+  const metadataPages = Array.from({ length: Math.max(1, Math.ceil(total / PAGE_SIZE)) }, (_, i) => i);
+  const [results, metadata, activities, markers, people] = await Promise.all([
     Promise.all(
       Array.from({ length: decryptPages }, (_, i) =>
         i === 0 ? firstPage : edge.decryptEntries({ limit: PAGE_SIZE, offset: i * DECRYPT_STRIDE }),
       ),
     ),
-    fetchSleepById(sleepPages),
+    fetchEntryMetadataById(metadataPages),
     activitiesReq,
     markersReq,
     peopleReq,
@@ -74,7 +74,8 @@ async function fetchAllEntries(): Promise<DecryptedEntry[]> {
         ...e,
         comment: note,
         xNotes,
-        sleep_quality: sleep.get(e.id) ?? null,
+        sleep_quality: metadata.get(e.id)?.sleep_quality ?? null,
+        is_important: metadata.get(e.id)?.is_important ?? false,
         activities: activities.get(e.id) ?? [],
         people: people.get(e.id) ?? [],
         markers: markers.get(e.id) ?? [],
@@ -84,25 +85,29 @@ async function fetchAllEntries(): Promise<DecryptedEntry[]> {
   return [...byId.values()];
 }
 
-/**
- * sleep_quality is non-sensitive and not guaranteed to be returned by the deployed
- * decrypt-entries function, so it's read directly (RLS-scoped) and merged in by id.
+/** Optional metadata not guaranteed to be returned by the deployed decrypt-entries function.
+ * Read directly under RLS and merge by id, including flags on entries without sleep.
  */
-async function fetchSleepById(pages: number[]): Promise<Map<number, SleepQuality>> {
+type EntryMetadata = Pick<DecryptedEntry, "sleep_quality" | "is_important">;
+async function fetchEntryMetadataById(pages: number[]): Promise<Map<number, EntryMetadata>> {
   const results = await Promise.all(
     pages.map((i) =>
       supabase
         .from("np_entries")
-        .select("id, sleep_quality")
-        .not("sleep_quality", "is", null)
+        .select("id, sleep_quality, is_important")
         .order("id")
         .range(i * PAGE_SIZE, (i + 1) * PAGE_SIZE - 1),
     ),
   );
-  const map = new Map<number, SleepQuality>();
+  const map = new Map<number, EntryMetadata>();
   for (const { data, error } of results) {
     if (error) throw error;
-    for (const row of data ?? []) map.set(row.id, row.sleep_quality as SleepQuality);
+    for (const row of data ?? []) {
+      map.set(row.id, {
+        sleep_quality: row.sleep_quality as SleepQuality | null,
+        is_important: row.is_important === true,
+      });
+    }
   }
   return map;
 }
@@ -353,6 +358,7 @@ export function useCreateEntry() {
       const res = await edge.saveEntry(payload);
       if (
         payload.sleep == null &&
+        !payload.important &&
         payload.activities.length === 0 &&
         payload.people.length === 0 &&
         payload.markers.length === 0
@@ -361,12 +367,12 @@ export function useCreateEntry() {
       }
 
       const id = await resolveNewEntryId(res?.id, payload.entry_date);
-      if (payload.sleep != null) {
+      if (payload.sleep != null || payload.important) {
         const { error } = await supabase
           .from("np_entries")
-          .update({ sleep_quality: payload.sleep })
+          .update({ sleep_quality: payload.sleep, is_important: payload.important })
           .eq("id", id);
-        if (error) throw new Error(`Entry saved, but sleep quality failed: ${error.message}`);
+        if (error) throw new Error(`Entry saved, but sleep/important flag failed: ${error.message}`);
       }
       try {
         await insertActivities(id, payload.activities);
@@ -404,10 +410,10 @@ export function useUpdateEntry() {
       // The deployed `update-entry` only writes the comment, so the non-sensitive metrics
       // are updated via direct table access (RLS authorizes), matching delete/profile writes.
       await edge.updateEntry(payload);
-      const { mood, energy, flow, success, sleep } = payload;
+      const { mood, energy, flow, success, sleep, important } = payload;
       const { error } = await supabase
         .from("np_entries")
-        .update({ mood, energy, flow, success_step: success, sleep_quality: sleep })
+        .update({ mood, energy, flow, success_step: success, sleep_quality: sleep, is_important: important })
         .eq("id", payload.id);
       if (error) throw error;
       await replaceActivities(payload.id, payload.activities);

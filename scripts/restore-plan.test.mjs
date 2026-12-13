@@ -51,6 +51,8 @@ describe("planRestore", () => {
     const a = rec({ markers: ["Positive", "x"], people: [{ person: "Ana", np: "ok" }] });
     expect(content(a)).toBe(content({ ...a, markers: ["X", "positive"], people: [{ person: "ana", np: "ok" }] }));
     expect(content(a)).not.toBe(content({ ...a, sleep: "good" }));
+    expect(content(a)).not.toBe(content({ ...a, important: true }));
+    expect(content(a)).toBe(content({ ...a, important: false }));
     expect(fingerprint(a)).toBe(fingerprint({ ...a, sleep: "good" }));
   });
 });
@@ -102,6 +104,7 @@ describe("resolveLists / restoreRows", () => {
       flow: null,
       success_step: null,
       sleep_quality: 1,
+      is_important: false,
       created_at: "2026-01-01T10:00:00+00:00",
     });
     expect(restoreRows(rec({ success: "no" }), resolveLists([], lists)).update.success_step).toBe(-1);

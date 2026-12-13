@@ -21,6 +21,8 @@ export interface EntryFieldsValue {
   energy: number;
   flow: number;
   success: SuccessStep;
+  /** Whether this log is marked important. */
+  important: boolean;
   /** null = no sleep logged on this entry */
   sleep: SleepQuality | null;
   /** Picked activities; each must be rated before saving (see `firstUnrated`). */
@@ -39,6 +41,7 @@ export const ENTRY_DEFAULTS: EntryFieldsValue = {
   energy: 6,
   flow: 6,
   success: 0,
+  important: false,
   sleep: null,
   activities: [],
   people: [],
@@ -72,14 +75,18 @@ function ExtrasBar({
   open,
   onToggle,
   panelId,
+  important,
+  onImportantToggle,
 }: {
   buttons: ExtraButton[];
   open: Extra | null;
   onToggle: (key: Extra) => void;
   panelId: string;
+  important: boolean;
+  onImportantToggle: () => void;
 }) {
   return (
-    <div className="grid grid-cols-4 gap-2">
+    <div className="grid grid-cols-5 gap-2">
       {buttons.map(({ key, label, Icon, filled, iconClass, badge }) => {
         const on = open === key;
         return (
@@ -114,6 +121,19 @@ function ExtrasBar({
           </button>
         );
       })}
+      <button
+        type="button"
+        aria-label="Mark entry as important"
+        aria-pressed={important}
+        onClick={onImportantToggle}
+        className={cn(
+          "relative flex h-14 max-sm:h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-border bg-card px-1 text-[11px] font-medium text-muted-foreground transition-all duration-200 hover:bg-accent active:scale-[0.97] sm:text-xs",
+          important && "border-black bg-black/10 text-black ring-1 ring-black",
+        )}
+      >
+        <span aria-hidden="true" className="flex size-4.5 items-center justify-center text-lg font-extrabold leading-none text-black">!</span>
+        <span className="max-w-full truncate">Important</span>
+      </button>
     </div>
   );
 }
@@ -216,6 +236,8 @@ export function EntryFields({
           open={open}
           onToggle={(key) => setOpen((o) => (o === key ? null : key))}
           panelId={panelId}
+          important={value.important}
+          onImportantToggle={() => onChange({ important: !value.important })}
         />
         {open && (
           <div id={panelId}>

@@ -78,6 +78,9 @@ export const EntryCard = memo(function EntryCard({
                 return name ? <PersonBadge key={p.person_id} name={name} np={p.np} /> : null;
               })}
               {entryMarkers.map((m) => <MarkerBadge key={m.id} marker={m} />)}
+              {entry.is_important && (
+                <span title="Important entry" aria-label="Important entry" role="img" className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-black/10 text-base font-extrabold leading-none text-black">!</span>
+              )}
             </div>
           </div>
           <div className="flex shrink-0 items-center">

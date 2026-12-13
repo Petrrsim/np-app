@@ -25,6 +25,7 @@ export function content(r) {
   return JSON.stringify([
     fingerprint(r),
     r.sleep ?? null,
+    r.important === true,
     r.activities.map((a) => `${nameKey(a.activity)}:${a.feeling}`).sort(),
     r.people.map((p) => `${nameKey(p.person)}:${p.np}`).sort(),
     r.markers.map(nameKey).sort(),
@@ -146,6 +147,7 @@ export function restoreRows(log, maps) {
       flow: log.flow,
       success_step: success,
       sleep_quality: log.sleep ? SLEEP[log.sleep] : null,
+      is_important: log.important === true,
       created_at: log.created_at,
     },
     activities: log.activities.map((a) => ({ activity: lookup(maps.activity, a.activity, "activity"), feeling: FEELING[a.feeling] })),

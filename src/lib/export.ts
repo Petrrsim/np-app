@@ -31,6 +31,7 @@ export function toRecord(e: DecryptedEntry, names: ExportNames) {
     flow: num(e.flow),
     success: e.success_step === null ? null : SUCCESS[String(e.success_step) as keyof typeof SUCCESS],
     sleep: e.sleep_quality ? SLEEP[e.sleep_quality] : null,
+    important: e.is_important ?? false,
     activities: e.activities.map((a) => ({ activity: names.activity(a.activity), feeling: FEELING[a.feeling] })),
     people: e.people.map((p) => ({ person: names.person(p.person_id), np: NP[p.np] })),
     markers: e.markers.map(names.marker),
@@ -68,7 +69,7 @@ export function entriesToCsv(entries: DecryptedEntry[], names: ExportNames): str
 
 /** CSV from export records (also used by scripts/decrypt-backup.mjs on a Drive backup). */
 export function recordsToCsv(records: Omit<ExportRecord, "id">[]): string {
-  const header = ["date", "created_at", "mood", "energy", "flow", "success", "sleep", "activities", "people", "markers", "note", "x_notes"];
+  const header = ["date", "created_at", "mood", "energy", "flow", "success", "sleep", "important", "activities", "people", "markers", "note", "x_notes"];
   const rows = records.map((r) =>
     [
       r.date,
@@ -78,6 +79,7 @@ export function recordsToCsv(records: Omit<ExportRecord, "id">[]): string {
       r.flow,
       r.success,
       r.sleep,
+      r.important ?? false,
       r.activities.map((a) => `${a.activity}: ${a.feeling}`).join("; "),
       r.people.map((p) => `${p.person}: ${p.np}`).join("; "),
       r.markers.join("; "),

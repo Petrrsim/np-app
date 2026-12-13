@@ -15,6 +15,7 @@ export function entry(overrides: Partial<DecryptedEntry> = {}): DecryptedEntry {
     success_step: 0,
     tiredness: null,
     sleep_quality: null,
+    is_important: false,
     comment: "",
     comment_encrypted: null,
     keyword: null,

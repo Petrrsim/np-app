@@ -20,6 +20,7 @@ export function isDraftWorthKeeping(f: EntryFieldsValue, initial: EntryFieldsVal
     f.note.trim() !== "" ||
     (f.xNotes ?? []).some((n) => n.text.trim() !== "") ||
     f.success !== 0 ||
+    f.important ||
     f.sleep !== null ||
     f.activities.length > 0 ||
     f.people.length > 0 ||
@@ -41,6 +42,7 @@ function isFields(v: unknown): v is EntryFieldsValue {
     isNum(f.energy) &&
     isNum(f.flow) &&
     [-1, 0, 1].includes(f.success as number) &&
+    (f.important === undefined || typeof f.important === "boolean") &&
     (f.sleep === null || [1, 2, 3].includes(f.sleep as number)) &&
     Array.isArray(f.activities) &&
     Array.isArray(f.people) &&
@@ -55,7 +57,7 @@ export function loadEntryDraft(): EntryDraft | null {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
     const d = JSON.parse(raw) as Partial<EntryDraft>;
-    return typeof d.savedAt === "string" && isFields(d.fields) ? { savedAt: d.savedAt, fields: d.fields } : null;
+    return typeof d.savedAt === "string" && isFields(d.fields) ? { savedAt: d.savedAt, fields: { ...d.fields, important: d.fields.important ?? false } } : null;
   } catch {
     return null;
   }

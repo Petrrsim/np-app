@@ -76,7 +76,7 @@ export async function loadHistory(supabase, { allowEmpty = false } = {}) {
   const [decrypted, sleepRows, actRows, peopleRows, markerRows, activities, people, markers] =
     await Promise.all([
       Promise.all(Array.from({ length: pages }, (_, i) => decryptPage(supabase, i * STRIDE))),
-      readAll(supabase, "np_entries", "id, sleep_quality", ["id"]),
+      readAll(supabase, "np_entries", "id, sleep_quality, is_important", ["id"]),
       readAll(supabase, "np_entry_activities", "entry_id, activity, feeling", ["id"]),
       readAll(supabase, "np_entry_people", "entry_id, person_id, np", ["entry_id", "created_at", "person_id"]),
       readAll(supabase, "np_entry_markers", "entry_id, marker_id", ["entry_id", "marker_id"]),
@@ -85,7 +85,7 @@ export async function loadHistory(supabase, { allowEmpty = false } = {}) {
       readAll(supabase, "np_markers", "id, name", ["id"]),
     ]);
 
-  const sleep = new Map(sleepRows.map((r) => [r.id, r.sleep_quality]));
+  const metadata = new Map(sleepRows.map((r) => [r.id, r]));
   const acts = groupBy(actRows, "entry_id", (r) => ({ activity: r.activity, feeling: r.feeling }));
   const ppl = groupBy(peopleRows, "entry_id", (r) => ({ person_id: r.person_id, np: r.np }));
   const mks = groupBy(markerRows, "entry_id", (r) => r.marker_id);
@@ -95,7 +95,8 @@ export async function loadHistory(supabase, { allowEmpty = false } = {}) {
     byId.set(e.id, {
       ...e,
       comment: e.comment ?? "",
-      sleep_quality: sleep.get(e.id) ?? null,
+      sleep_quality: metadata.get(e.id)?.sleep_quality ?? null,
+      is_important: metadata.get(e.id)?.is_important === true,
       activities: acts.get(e.id) ?? [],
       people: ppl.get(e.id) ?? [],
       markers: mks.get(e.id) ?? [],
