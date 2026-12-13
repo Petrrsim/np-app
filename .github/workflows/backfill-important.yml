@@ -1,0 +1,32 @@
+name: Backfill important diary entries
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/backfill-important.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backfill-important
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backfill-important.mjs --apply
+        env:
+          NP_EMAIL: ${{ secrets.NP_EMAIL }}
+          NP_PASSWORD: ${{ secrets.NP_PASSWORD }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
