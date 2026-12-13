@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldText, matchedTerms, splitMatches, splitTerms, termsRegex } from "@/lib/search";
+import { foldText, matchedTerms, searchPeople, splitMatches, splitTerms, termsRegex } from "@/lib/search";
 
 const marked = (parts: { text: string; match: boolean }[]) => parts.filter((p) => p.match).map((p) => p.text);
 
@@ -51,5 +51,45 @@ describe("termsRegex / matchedTerms", () => {
 describe("splitTerms", () => {
   it("highlights the whole word that a term starts", () => {
     expect(marked(splitTerms("Cítila se ztracená.", ["ztracen"]))).toEqual(["ztracená"]);
+  });
+});
+
+describe("searchPeople", () => {
+  const people = [
+    { id: 1, name: "Anna Nováková" },
+    { id: 2, name: "Petr Šimůnek" },
+    { id: 3, name: "Jan Novák" },
+    { id: 4, name: "Jan" },
+    { id: 5, name: "Marjan" },
+    { id: 6, name: "Jana" },
+    { id: 7, name: "Petr Novotný" },
+  ];
+  const ids = (query: string) => searchPeople(people, query).map((person) => person.id);
+
+  it("preserves suggestion order with no query", () => {
+    expect(ids("  ")).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("matches case-insensitively and without Czech diacritics", () => {
+    expect(ids("SIMUN")).toEqual([2]);
+    expect(ids("novak")).toEqual([1, 3]);
+  });
+
+  it("finds partial first and last names in either order", () => {
+    expect(ids("nov   jan")).toEqual([3]);
+    expect(ids("jan nov")).toEqual([3]);
+  });
+
+  it("prioritizes exact names, then prefixes, before substring matches", () => {
+    expect(ids("jan")).toEqual([4, 3, 6, 5]);
+  });
+
+  it("returns no unrelated people", () => {
+    expect(ids("petr anna")).toEqual([]);
+  });
+
+  it("does not mutate the supplied candidates", () => {
+    ids("jan");
+    expect(people.map((person) => person.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
 });

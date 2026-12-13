@@ -241,13 +241,16 @@ New Entry behaviour:
   `key` (slugged from the label on creation, never changes), so renaming / re-iconing is safe.
   Icons are names from `ACTIVITY_ICONS` in [src/lib/activities.ts](src/lib/activities.ts); render
   labels/icons via `useActivityLookup()` (unknown keys fall back to the key + a generic icon).
-- **People are optional per log, any number** — like activities (pick chips, then rate each
+- **People are optional per log, any number** — like activities (pick people, then rate each
   person's NP with Low/OK/Great tiles; saving is blocked until all are rated), but the list lives
   in the DB like markers (`np_people`, via `usePeople`; added on the People page). Stored in
   `np_entry_people` (merged into `DecryptedEntry.people`); resets to `[]` after saving. Colours reuse the `--feel-*` tokens; battery icons.
-  A compact native dropdown (`PersonSelect` shared with the X dialog) lists only visible, unselected people.
-  Options retain the previous usage-based order (`rankByUse` in people.ts: most logged in the last 90 days,
-  then overall, then saved order); picked people always show in separate NP rating cards below.
+  `PersonSelect` (shared with the X dialog and History Edit) is a compact search-first combobox, not a native dropdown.
+  It shows up to five suggestions (or matching names) with no long scrolling list. Empty queries retain usage-based order
+  (`rankByUse` in people.ts: most logged in the last 90 days, then overall, then saved order); search matches all available
+  names case- and accent-insensitively, with partial words in any order and stronger matches first (`searchPeople` in search.ts).
+  Enter / arrow keys / Escape work on desktop; tapping a result closes the suggestions and clears the query. Only eligible
+  people are offered, and picked people always show in separate NP rating cards below.
 - **Markers are optional per log, any number** — toggle chips ([marker-picker.tsx](src/components/marker-picker.tsx)).
   The list lives in the DB (`np_markers`, via `useMarkers`; added in Settings). Entries reference
   markers by id (`DecryptedEntry.markers: number[]`, from `np_entry_markers`). Markers reset to `[]` after saving.

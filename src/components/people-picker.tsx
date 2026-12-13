@@ -73,8 +73,8 @@ export function toEntryPeople(drafts: PersonDraft[]): EntryPerson[] {
 /**
  * Optional people: toggle any number of the user's people (the list is managed on the People page),
  * then rate each picked person's NP (life energy, 1–3). Picked people keep their pick order.
- * A compact native dropdown (shared with the X dialog) offers only unselected, visible people.
- * Candidates keep their previous usage-based order. Selected people have separate rating cards.
+ * A search-first chooser (shared with the X dialog) offers only unselected, visible people.
+ * Suggestions keep their usage-based order. Selected people have separate rating cards.
  */
 export function PeoplePicker({
   value,

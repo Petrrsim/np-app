@@ -94,3 +94,22 @@ export function splitTerms(text: string, terms: string[]): { text: string; match
   }
   return segments(text, srcIndex, ranges);
 }
+
+/** Search all available people by partial name, ignoring case, accents and word order.
+ * Exact matches win, then full-name prefixes, then word prefixes, then substrings.
+ * Ties (and an empty query) retain the caller's suggestion order.
+ */
+export function searchPeople<T extends { name: string }>(candidates: readonly T[], query: string): T[] {
+  const terms = foldText(query).trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return [...candidates];
+  const phrase = terms.join(" ");
+  return candidates.flatMap((person) => {
+    const name = foldText(person.name).trim().replace(/\s+/g, " ");
+    if (!terms.every((term) => name.includes(term))) return [];
+    const words = name.split(/[\s-]+/);
+    const rank = name === phrase ? 0
+      : name.startsWith(phrase) ? 1
+        : terms.every((term) => words.some((word) => word.startsWith(term))) ? 2 : 3;
+    return [{ person, rank }];
+  }).sort((a, b) => a.rank - b.rank).map(({ person }) => person);
+}
