@@ -247,7 +247,7 @@ export function EntryFields({
       )}
       <XNotesDialog open={xOpen} onOpenChange={setXOpen} notes={xNotes} tagged={value.people} people={people}
         onChange={(notes, tagged) => onChange({ xNotes: notes, people: tagged })} />
-      <div className={cn("flex flex-col gap-1", fill && "max-sm:min-h-28 max-sm:max-h-32 max-sm:flex-1")}>
+      <div className={cn("flex flex-col gap-1", fill && "max-sm:min-h-25 max-sm:max-h-32 max-sm:flex-1")}>
         <div className="flex shrink-0 items-center justify-between">
           <span className="text-sm font-medium">Note</span>
           <button
@@ -257,7 +257,7 @@ export function EntryFields({
             title="Important entry"
             onClick={() => onChange({ important: !value.important })}
             className={cn(
-              "flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-xl font-extrabold leading-none text-black transition-colors hover:bg-accent active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
+              "flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-card text-base font-extrabold leading-none text-black transition-colors hover:bg-accent active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black",
               value.important && "border-black bg-black/10 ring-1 ring-inset ring-black",
             )}
           >
