@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > **Status:** Rebuilt from scratch on 2026-06-03 (Next.js). The previous Vite SPA was deleted; the
 > Supabase backend (data + edge functions) was preserved and is documented in
-> [SUPABASE.md](SUPABASE.md). Single-user personal diary — six screens (New Entry, History, Dashboard, People, Detective, Settings) + login.
+> [SUPABASE.md](SUPABASE.md). Single-user personal diary — seven screens (New Entry, History, Dashboard, People, Detective, Challenges, Settings) + login.
 
 ## Skills
 
@@ -23,7 +23,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `npm test` — run the Vitest suite once (`npm run test:watch` to keep it running).
 
-Tests cover the pure logic only: `src/lib/{stats,detective,search,people}.test.ts` and
+Tests cover the pure logic only: `src/lib/{stats,detective,search,people,entry-important,challenges,x-notes,remoof-view}.test.ts` and
 `scripts/restore-plan.test.mjs`, with a `DecryptedEntry` factory in [src/test/fixtures.ts](src/test/fixtures.ts)
 (config: [vitest.config.mts](vitest.config.mts), which maps the `@/` alias). Add a test when changing
 those files — especially the dip / baseline / scoring / lag-effect thresholds and the People web
@@ -62,7 +62,7 @@ src/
     privacy/page.tsx                           public privacy policy (needed by the Google OAuth consent screen)
     (protected)/                               route group behind <AuthGate> + <AppHeader>
       layout.tsx · page.tsx (New Entry, "/") · history/page.tsx · dashboard/page.tsx ·
-      people/page.tsx · detective/page.tsx · settings/page.tsx
+      people/page.tsx · detective/page.tsx · challenges/page.tsx · settings/page.tsx
   components/
     ui/             shadcn-style primitives (button, card, input, textarea, slider, dialog,
                     alert-dialog, popover, sonner)
@@ -122,15 +122,25 @@ Marker X (trimmed, case-insensitive exact match) opens a separate dialog in New 
 
 `src/lib/x-notes.ts` encodes structured X observations in the existing encrypted comment string (versioned `NP_ENTRY_X_V1` envelope); the edge functions and DB schema are unchanged. `useEntries` decodes it into plain `comment` plus `xNotes`; shared log cards show the two separately, and History/Detective search both. People profiles show chronological X history, log date/time (when known), and links to `/history?entry=<id>`; Everyone shows counts, last date and an X-only filter. Person IDs are authoritative; archived observations retain their original name. Notes in nightly backups use a portable name-based versioned envelope inside the existing encrypted `note_encrypted` field, not plaintext metadata; restore remaps IDs by name, and CSV/JSON exports show X notes separately. Keep the pure codec free of runtime path aliases so Node backup scripts can import it.
 
+## Important entries (`!`)
+
+Added 2026-12-13. The existing `public.np_entries` table has a separate `is_important boolean not null default false` column (applied migration [20261213203924_add_entry_important_flag.sql](supabase/migrations/20261213203924_add_entry_important_flag.sql)). No new table, marker, or edge-function contract is needed; existing RLS is unchanged.
+
+- New Entry and Edit share a 24 × 24 px black `!` toggle in the Note header, right-aligned above the textarea. The original Sleep / Activities / People / Markers row remains four columns. Keep the mobile layout compact.
+- History has an independent `!` pill after the Markers / People filter toggles. When active, it matches the persisted boolean only, not note punctuation. It combines with date, search and selected marker/person filters, updates chip counts and result count/empty message, and resets the chunked list on toggle. It defaults to off and stays visible even when the marker/person lists are empty.
+- Legacy drafts without `important` restore as false. JSON/CSV and nightly backup records carry `important`; restore writes `is_important` and treats missing fields in older backups as false. The restore content comparison includes the flag, but the log identity fingerprint does not.
+- **Backfill completed and verified on 2026-12-13:** [scripts/backfill-important.mjs](scripts/backfill-important.mjs) used the authenticated decrypted-history loader to match literal `(!)` in regular notes or X-note text. Scanned 4,985 logs, found 35 matches, flagged 34 new logs (1 was already flagged), verified all 35. Original note text was unchanged. No note plaintext or credentials were printed. The one-time push-triggered workflow [backfill-important.yml](.github/workflows/backfill-important.yml) also supports manual dispatch; do not rerun routinely, since it would re-flag matching legacy notes that the user later deliberately unflags. The script defaults to dry run without `--apply`. See [successful backfill run](https://github.com/Petrrsim/np-app/actions/runs/49164932094).
+- Tests for flag-only drafts, export preservation and restore comparison live in `src/lib/entry-important.test.ts` and `scripts/restore-plan.test.mjs`.
+
 ## Architecture
 
 A personal "diary" tool recording mood/energy/flow (sliders, 1–12), success (No −1 / Neutral 0 /
 Yes 1), an optional sleep quality (Poor 1 / Fine 2 / Good 3), optional activities each rated
 by feeling (Rough 1 / OK 2 / Great 3), optional people each rated by their NP / life energy (Low 1 / OK 2 / Great 3),
-optional markers (user-defined tags) and an encrypted note. Several logs
+optional markers (user-defined tags), an independent important flag (`!`) and an encrypted note. Several logs
 per day are normal (e.g. morning + afternoon). **New Entry** (`/`) always logs for today; **History**
-lists logs newest→oldest with per-log edit/delete and four combinable filters: a calendar date,
-a word search over notes, a marker filter and a person filter (chips with counts; a log must carry every selected
+lists logs newest→oldest with per-log edit/delete and five combinable filters: a calendar date,
+a word search over notes, an important-only `!` toggle, a marker filter and a person filter (chips with counts; a log must carry every selected
 marker and include every selected person). The marker / person chips are collapsed behind
 "Markers" / "People" toggle badges under the search (picked count on the badge); tapping one
 opens its chip panel (one at a time, with Clear).
@@ -139,7 +149,7 @@ History search: client-side over the already-decrypted `comment` (no server quer
 encrypted at rest). Matching is case- and diacritic-insensitive and substring-based ("uz" finds
 "Už"); matches are highlighted with `<mark>` in [entry-card.tsx](src/components/entry-card.tsx)
 via the `highlight` prop. Helpers (`foldText`, `splitMatches`) live in
-[src/lib/search.ts](src/lib/search.ts). Marker / person chip counts reflect the date + word filters and the other chip filter.
+[src/lib/search.ts](src/lib/search.ts). Marker / person chip counts reflect the date + word + important filters and the other chip filter.
 
 History performance (~5k logs): the page folds all notes once on first search (not per
 keystroke) and renders cards in chunks of 40 as you scroll (`EntryList` in the history page) —
@@ -198,7 +208,7 @@ Lookback, metric, feeling text and signal lists persist per browser via `useStor
 
 Form fields ([entry-fields.tsx](src/components/entry-fields.tsx), shared by New Entry and the
 History edit dialog) in order: Mood, Energy, Flow sliders → Success → Sleep / Activities / People /
-Markers button row → Note (placeholder "What's up bro?").
+Markers button row → Note header (label left, compact black `!` toggle right) → Note textarea (placeholder "What's up bro?").
 
 Sleep, Activities, People and Markers sit behind one row of four toggle buttons (`ExtrasBar` in
 entry-fields.tsx, icon over label) right above the Note: tapping one opens that picker under the
@@ -208,19 +218,20 @@ pickers have no title; Activities / People / Markers have no Clear (deselect by 
 and no inline "New" chip — lists are managed only in Settings (an empty picker links there).
 No "Optional" pills anywhere. On phones (`max-sm:`) New Entry is sized to exactly one screen
 (`100svh` minus the header) so Save is visible without scrolling: tighter gaps/tiles, title + date
-on one row, the Note label visually hidden. With `EntryFields fill` the Note box grows into
-leftover height up to `max-h-32`, then `justify-between` spreads the rest into the section gaps
+on one row, and a visible Note header shared with the 24 × 24 px `!` toggle. With `EntryFields fill` the Note section grows into
+leftover height between `min-h-25` and `max-h-32` (textarea minimum `min-h-18`, no mobile resize), then `justify-between` spreads the rest into the section gaps
 (a huge Note box with cramped sections looked unbalanced). Keep added rows within that budget (~660px on an iPhone 12 in Safari). New Entry remounts `EntryFields` after a save (`formKey`) so the
 open picker closes.
 
 New Entry behaviour:
+- **Important flag (`!`)** — independent of markers; defaults to off, toggles on/off in New Entry and History Edit, is retained by unsaved drafts, and resets after saving. Keep the compact black symbol in the Note header, right-aligned with the textarea, not in `ExtrasBar`. The selected state uses a dark outline/tinted background and `aria-pressed`.
 - **Unsaved drafts survive a reload** ([src/lib/entry-draft.ts](src/lib/entry-draft.ts)): the whole form
   is written to localStorage (`np.entry-draft`) on every change once anything beyond the carried-over
   sliders is set, and cleared on save, on "Discard" (in the "Unsaved draft restored" toast shown when a
   draft is loaded) and on sign-out — the note sits there in plain text until then.
 - **Sliders carry over** from the most recent log (any day) via `useLatestMetrics`; the form shows a
   spinner until that resolves so sliders don't jump from the defaults (6). After saving, sliders keep
-  the saved values; success resets to 0, sleep to `null`, activities to `[]`, note to `""`.
+  the saved values; success resets to 0, sleep to `null`, activities to `[]`, important to `false`, note to `""`.
 - **Sleep is optional per log** — starts `null`; tapping the selected tile again or "Clear" unsets it.
   If an earlier log today already has sleep, the picker shows a "Logged today · …" hint
   (`useSleepLoggedOn`) but doesn't copy the value.
@@ -334,7 +345,7 @@ SVG uses them as `var(--tie-x, #hex)` with fallbacks, like the chart colours). S
 the picker files) render shared log-card badges. Success is shown only for −1 / +1 (solid red / green);
 neutral and missing success are omitted. Activities use tinted rounded rectangles, people use a
 neutral avatar pill with a colour-coded NP label, and markers use a dashed outline. Sleep uses a sharp-cornered rectangle with a thicker left border, retaining its sleep-quality colours and moon icon.
-The badge row disappears when empty. These styles apply wherever `EntryCard` is rendered.
+Important entries show a black `!` badge next to the existing badges (`entry.is_important`). The badge row disappears when empty. These styles apply wherever `EntryCard` is rendered.
 
 ### Data flow (Supabase)
 
@@ -346,10 +357,13 @@ The backend contract is documented in full in [SUPABASE.md](SUPABASE.md). Two pa
    for entry read/write — never query `np_entries.comment`/`comment_encrypted` directly.
 2. **Direct table access** — non-sensitive data only, with RLS handling authorization: `np_profiles`
    reads/updates, entry deletion, metric edits in `useUpdateEntry`, and everything about
-   `sleep_quality`. The deployed edge functions don't know `sleep_quality` (and their source is lost —
-   see SUPABASE.md; **never redeploy them**), so: `edge.ts` strips `sleep` from edge payloads;
-   `useCreateEntry` calls `save-entry` then sets `sleep_quality` on the new row (returned `id`, else
-   newest row for that date); `useEntries` merges a direct `select id, sleep_quality` in by `id`.
+   `sleep_quality` and `is_important`. The deployed edge functions don't know these fields (and their source is lost —
+   see SUPABASE.md; **never redeploy them**), so `edge.ts` strips `sleep` and `important` from edge payloads;
+   `useCreateEntry` calls `save-entry` then sets the optional metadata on the new row (returned `id`, else
+   newest row for that date) when sleep is set or important is true. `useUpdateEntry` writes both fields,
+   including `is_important: false` when unflagging. `useEntries` merges paginated direct RLS-scoped
+   `select id, sleep_quality, is_important` reads by id (`fetchEntryMetadataById`); do not filter out
+   rows with null sleep, because they may be important.
    Activities live in their own table `np_entry_activities` (direct access, same pattern: insert
    after `save-entry`, delete-dropped + upsert on edit, merged into `DecryptedEntry.activities`).
    People (`np_entry_people`, with `np`) and markers work the same way; markers via `np_entry_markers` (merged into `DecryptedEntry.markers`); the
@@ -382,7 +396,8 @@ The backend contract is documented in full in [SUPABASE.md](SUPABASE.md). Two pa
   `smallint` with a 1–3 check; `null` = not logged); `ActivityFeeling` is `1 | 2 | 3` and never null
   on a saved row (unrated picks exist only as form-side `ActivityDraft`s); `DecryptedEntry` narrows
   `comment` to `string` and always has `activities` (`[]` when none); `SaveEntryPayload` requires
-  `entry_date` (`yyyy-MM-dd`), `UpdateEntryPayload` targets by `id`.
+  `entry_date` (`yyyy-MM-dd`), `UpdateEntryPayload` targets by `id`. Both payloads and `EntryFieldsValue`
+  use `important: boolean`; persisted/decrypted entries use `is_important: boolean`.
 
 ## Environment
 
@@ -433,7 +448,7 @@ Backup and restore share the Supabase sign-in + full-history loader in [scripts/
 (`node --env-file=.env.backup scripts/restore-from-backup.mjs np-diary-backup.json [--apply] [--limit N] [--include-removed]`):
 dry run by default; compares the backup with the app and, with `--apply`, recreates the missing logs —
 `save-entry` (so the note is encrypted by the app's own function), then a direct update of metrics,
-success, sleep and the original `created_at`, then the tag rows; missing activities/people/markers are
+success, sleep, `is_important` and the original `created_at`, then the tag rows; missing activities/people/markers are
 created hidden. Logs get new ids; existing logs are never modified; logs marked `removed_from_app` are
 skipped unless asked. Re-runs are safe: logs restored earlier are matched by date + exact `created_at` +
 metrics + note (`fingerprint` in [scripts/restore-plan.mjs](scripts/restore-plan.mjs), the pure tested part),
