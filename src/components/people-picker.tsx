@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { BatteryFull, BatteryLow, BatteryMedium, Loader2, User, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, BatteryFull, BatteryLow, BatteryMedium, Loader2, User, X } from "lucide-react";
 import type { EntryPerson, Person, PersonNp } from "@/types/db";
 import { cn } from "@/lib/utils";
 import { LevelTiles, type LevelOption } from "@/components/level-tiles";
@@ -79,12 +79,21 @@ export function toEntryPeople(drafts: PersonDraft[]): EntryPerson[] {
 export function PeoplePicker({
   value,
   onChange,
+  focused = false,
 }: {
   value: PersonDraft[];
   onChange: (value: PersonDraft[]) => void;
+  /** In New Entry, rate one person at a time instead of stacking rating cards. */
+  focused?: boolean;
 }) {
   const { data: people, isPending } = usePeople();
   const { data: entries } = useEntries();
+  const [activeId, setActiveId] = useState<number | null>(() => focused ? value.find((person) => person.np === null)?.person_id ?? null : null);
+  const ratingTitle = useRef<HTMLSpanElement>(null);
+  const activeDraft = focused ? value.find((person) => person.person_id === activeId) : undefined;
+  useEffect(() => {
+    if (focused && activeId !== null) ratingTitle.current?.focus({ preventScroll: true });
+  }, [focused, activeId]);
   const npOf = new Map(value.map((p) => [p.person_id, p.np]));
   const today = todayDay();
   const ranked = useMemo(() => rankByUse(people ?? [], entries, today), [people, entries, today]);
@@ -94,15 +103,18 @@ export function PeoplePicker({
   function add(id: number) {
     if (candidates.some((p) => p.id === id)) {
       onChange([...value, { person_id: id, np: null }]);
+      if (focused) setActiveId(id);
     }
   }
 
   function remove(id: number) {
     onChange(value.filter((p) => p.person_id !== id));
+    if (focused) setActiveId(null);
   }
 
   function rate(id: number, np: PersonNp | null) {
     onChange(value.map((p) => (p.person_id === id ? { ...p, np } : p)));
+    if (focused && np !== null) setActiveId(null);
   }
 
   return (
@@ -111,9 +123,34 @@ export function PeoplePicker({
       {people && !people.some((p) => !p.hidden) && value.length === 0 && (
         <EmptyHint noun="people" href="/people" page="People" />
       )}
-      <PersonSelect candidates={candidates} label={value.length ? "Add another person" : "Add person"} onSelect={add} />
+      {!activeDraft && <PersonSelect candidates={candidates} label={value.length ? "Add another person" : "Add person"} onSelect={add} />}
+      {focused && !activeDraft && value.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Selected · {value.length}</span>
+          <div className="flex flex-wrap gap-2">
+            {value.map(({ person_id, np }) => (
+              <button
+                key={person_id}
+                type="button"
+                aria-label={"Edit NP for " + nameOf(person_id)}
+                onClick={() => setActiveId(person_id)}
+                className={cn(CHIP, "min-h-9 min-w-0 max-w-full text-foreground", np !== null ? NP_OPTIONS[np].badge : "border-feel-ok/40 text-feel-ok")}
+              >
+                <User className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">{nameOf(person_id)}</span>
+                <span className="shrink-0">{np === null ? "Rate" : NP_OPTIONS[np].label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {focused && activeDraft && (
+        <button type="button" onClick={() => setActiveId(null)} className="flex min-h-9 items-center gap-1.5 self-start rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+          <ArrowLeft className="size-4" aria-hidden="true" /> Back to people
+        </button>
+      )}
 
-      {value.map(({ person_id, np }) => {
+      {(focused ? (activeDraft ? [activeDraft] : []) : value).map(({ person_id, np }) => {
         const label = nameOf(person_id);
         return (
           <div
@@ -125,8 +162,10 @@ export function PeoplePicker({
           >
             <div className="flex items-center justify-between gap-2">
               <span
+                ref={focused ? ratingTitle : undefined}
+                tabIndex={focused ? -1 : undefined}
                 className={cn(
-                  "flex items-center gap-2 text-sm font-medium transition-colors",
+                  "flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium transition-colors outline-none",
                   np && NP_OPTIONS[np].text,
                 )}
               >

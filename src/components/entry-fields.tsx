@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Activity, Moon, Tag, User, X, type LucideIcon } from "lucide-react";
 import type { SleepQuality, SuccessStep, XNote } from "@/types/db";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,8 @@ import { ActivityPicker, type ActivityDraft } from "@/components/activity-picker
 import { PeoplePicker, type PersonDraft } from "@/components/people-picker";
 import { MarkerPicker } from "@/components/marker-picker";
 import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { XNotesDialog } from "@/components/x-notes-dialog";
 import { useMarkers, usePeople } from "@/hooks/use-entries";
 import { hasXMarker, savedXNotes } from "@/lib/x-notes";
@@ -66,8 +68,8 @@ interface ExtraButton {
 }
 
 /**
- * One row of toggles for the optional parts of a log. Tapping one opens its picker below the
- * row (one at a time; tap again to close). Corner badges show what's set: a count (amber while
+ * One row of toggles for the optional parts of a log. New Entry opens a dialog; History Edit
+ * opens its existing inline picker. Corner badges show what's set: a count (amber while
  * a pick still needs a rating) or, for sleep, a dot in the logged level's colour.
  */
 function ExtrasBar({
@@ -75,11 +77,13 @@ function ExtrasBar({
   open,
   onToggle,
   panelId,
+  modal,
 }: {
   buttons: ExtraButton[];
   open: Extra | null;
-  onToggle: (key: Extra) => void;
+  onToggle: (key: Extra, trigger: HTMLButtonElement) => void;
   panelId: string;
+  modal: boolean;
 }) {
   return (
     <div className="grid grid-cols-4 gap-2">
@@ -90,8 +94,9 @@ function ExtrasBar({
             key={key}
             type="button"
             aria-expanded={on}
+            aria-haspopup={modal ? "dialog" : undefined}
             aria-controls={on ? panelId : undefined}
-            onClick={() => onToggle(key)}
+            onClick={(event) => onToggle(key, event.currentTarget)}
             className={cn(
               "relative flex h-14 max-sm:h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-border bg-card px-1 text-[11px] font-medium text-muted-foreground transition-all duration-200 hover:bg-accent active:scale-[0.97] sm:text-xs",
               filled && "text-foreground",
@@ -134,18 +139,48 @@ export function EntryFields({
   value: EntryFieldsValue;
   onChange: (patch: Partial<EntryFieldsValue>) => void;
   sleepLoggedToday?: SleepQuality | null;
-  /** Phones: stretch to the parent's height, growing the Note box (New Entry fits one screen). */
+  /** New Entry: fixed-screen layout with separate optional-field dialogs. */
   fill?: boolean;
 }) {
   const [open, setOpen] = useState<Extra | null>(null);
   const [xOpen, setXOpen] = useState(false);
+  const extraTrigger = useRef<HTMLButtonElement | null>(null);
+  const extraDialog = useRef<HTMLDivElement>(null);
+  const extraTitle = useRef<HTMLHeadingElement>(null);
+  const openingX = useRef(false);
   const { data: markers } = useMarkers();
   const { data: people } = usePeople();
   const xNotes = value.xNotes ?? [];
   const hasX = hasXMarker(value.markers, markers);
   const xCount = savedXNotes(xNotes).length;
 
+  // Use the visual viewport on phones so the search dialog remains usable above the keyboard.
+  useEffect(() => {
+    if (!fill || !open) return;
+    const viewport = window.visualViewport;
+    const dialog = extraDialog.current;
+    if (!viewport || !dialog) return;
+    function sync() {
+      if (!viewport || !dialog) return;
+      if (window.matchMedia("(max-width: 639px)").matches) {
+        dialog.style.setProperty("--np-dialog-top", `${viewport.offsetTop + 12}px`);
+        dialog.style.setProperty("--np-dialog-height", `${Math.max(120, viewport.height - 24)}px`);
+      } else {
+        dialog.style.removeProperty("--np-dialog-top");
+        dialog.style.removeProperty("--np-dialog-height");
+      }
+    }
+    sync();
+    viewport.addEventListener("resize", sync);
+    viewport.addEventListener("scroll", sync);
+    return () => {
+      viewport.removeEventListener("resize", sync);
+      viewport.removeEventListener("scroll", sync);
+    };
+  }, [fill, open]);
+
   function openXNotes() {
+    openingX.current = true;
     // With just one tagged person the editor can be ready immediately; multiple people require an explicit choice.
     if (!xNotes.length && value.people.length === 1) {
       const p = people?.find((p) => p.id === value.people[0].person_id);
@@ -207,49 +242,100 @@ export function EntryFields({
     },
   ];
 
+  const activeExtra = buttons.find((button) => button.key === open);
+  const xAvailable = hasX || xNotes.length > 0;
+  const picker = open === "sleep" ? (
+    <SleepPicker
+      value={value.sleep}
+      onChange={(v) => {
+        onChange({ sleep: v });
+        if (fill) setOpen(null);
+      }}
+      loggedToday={sleepLoggedToday}
+    />
+  ) : open === "activities" ? (
+    <ActivityPicker value={value.activities} onChange={(v) => onChange({ activities: v })} focused={fill} />
+  ) : open === "people" ? (
+    <PeoplePicker value={value.people} onChange={changePeople} focused={fill} />
+  ) : open === "markers" ? (
+    <MarkerPicker value={value.markers} onChange={changeMarkers} />
+  ) : null;
+
   return (
-    <div className={cn("flex flex-col gap-5 max-sm:gap-4", fill && "max-sm:flex-1 max-sm:justify-between")}>
-      <MetricSlider label="Mood" value={value.mood} onChange={(v) => onChange({ mood: v })} />
-      <MetricSlider label="Energy" value={value.energy} onChange={(v) => onChange({ energy: v })} />
-      <MetricSlider label="Flow" value={value.flow} onChange={(v) => onChange({ flow: v })} />
-      <SuccessButtons value={value.success} onChange={(v) => onChange({ success: v })} />
-      <div className="flex flex-col gap-3">
+    <div className={cn("entry-fields flex flex-col gap-5 max-sm:gap-4", fill && "min-h-0 flex-1")}>
+      <div className="entry-metrics flex flex-col gap-5 max-sm:gap-4">
+        <MetricSlider label="Mood" value={value.mood} onChange={(v) => onChange({ mood: v })} />
+        <MetricSlider label="Energy" value={value.energy} onChange={(v) => onChange({ energy: v })} />
+        <MetricSlider label="Flow" value={value.flow} onChange={(v) => onChange({ flow: v })} />
+      </div>
+      <div className="entry-success">
+        <SuccessButtons value={value.success} onChange={(v) => onChange({ success: v })} />
+      </div>
+      <div className="entry-extras flex flex-col gap-3">
         <ExtrasBar
           buttons={buttons}
           open={open}
-          onToggle={(key) => setOpen((o) => (o === key ? null : key))}
+          onToggle={(key, trigger) => {
+            extraTrigger.current = trigger;
+            setOpen((o) => (o === key ? null : key));
+          }}
           panelId={panelId}
+          modal={fill}
         />
-        {open && (
-          <div id={panelId}>
-            {open === "sleep" && (
-              <SleepPicker
-                value={value.sleep}
-                onChange={(v) => onChange({ sleep: v })}
-                loggedToday={sleepLoggedToday}
-              />
-            )}
-            {open === "activities" && (
-              <ActivityPicker value={value.activities} onChange={(v) => onChange({ activities: v })} />
-            )}
-            {open === "people" && <PeoplePicker value={value.people} onChange={changePeople} />}
-            {open === "markers" && (
-              <MarkerPicker value={value.markers} onChange={changeMarkers} />
-            )}
-          </div>
-        )}
+        {!fill && open && <div id={panelId}>{picker}</div>}
       </div>
-      {(hasX || xNotes.length > 0) && (
+      {fill && (
+        <Dialog open={open !== null} onOpenChange={(next) => { if (!next) setOpen(null); }}>
+          {open && activeExtra && (
+            <DialogContent
+              id={panelId}
+              ref={extraDialog}
+              className="flex max-h-[var(--np-dialog-height,calc(100dvh-24px))] flex-col gap-3 overflow-hidden max-sm:top-[var(--np-dialog-top,12px)] max-sm:translate-y-0 max-sm:p-4"
+              onOpenAutoFocus={(event) => {
+                event.preventDefault();
+                extraTitle.current?.focus({ preventScroll: true });
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                if (!openingX.current) extraTrigger.current?.focus({ preventScroll: true });
+              }}
+            >
+              <DialogHeader className="shrink-0 pr-6">
+                <DialogTitle ref={extraTitle} tabIndex={-1} className="flex items-center gap-2 outline-none">
+                  <activeExtra.Icon className="size-5" aria-hidden="true" />
+                  {activeExtra.label}
+                </DialogTitle>
+                <DialogDescription>
+                  {open === "sleep" ? "How did you sleep?"
+                    : open === "people" ? "Search for a person and rate their NP."
+                      : open === "activities" ? "Choose an activity and rate how it felt."
+                        : "Choose the markers for this entry."}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="min-h-0 overflow-y-auto overscroll-contain py-1">{picker}</div>
+              <DialogFooter className="shrink-0">
+                <Button type="button" className="w-full" onClick={() => setOpen(null)}>Done</Button>
+              </DialogFooter>
+            </DialogContent>
+          )}
+        </Dialog>
+      )}
+      {!fill && xAvailable && (
         <button type="button" onClick={openXNotes} className="flex items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm font-medium text-destructive">
           <span className="flex items-center gap-1.5"><X className="size-4" /> X notes</span>
           <span className="text-xs">{xCount ? `${xCount} ${xCount === 1 ? "person" : "people"} · Edit` : "Add observation"}</span>
         </button>
       )}
-      <XNotesDialog open={xOpen} onOpenChange={setXOpen} notes={xNotes} tagged={value.people} people={people}
+      <XNotesDialog open={xOpen} onOpenChange={(next) => { setXOpen(next); if (!next) openingX.current = false; }} notes={xNotes} tagged={value.people} people={people}
         onChange={(notes, tagged) => onChange({ xNotes: notes, people: tagged })} />
-      <div className={cn("flex flex-col gap-1", fill && "max-sm:min-h-25 max-sm:max-h-32 max-sm:flex-1")}>
+      <div className="entry-note flex min-w-0 flex-col gap-1">
         <div className="flex shrink-0 items-center justify-between">
           <span className="text-sm font-medium">Note</span>
+          {fill && xAvailable && (
+            <button type="button" onClick={openXNotes} aria-label="Edit X notes" className="ml-auto mr-2 flex h-6 items-center gap-1 rounded-md border border-destructive/30 bg-destructive/5 px-2 text-xs font-medium text-destructive">
+              <X className="size-3" aria-hidden="true" /> X notes{xCount ? ` · ${xCount}` : ""}
+            </button>
+          )}
           <button
             type="button"
             aria-label="Mark entry as important"
@@ -266,7 +352,7 @@ export function EntryFields({
         </div>
         <Textarea
           aria-label="Note"
-          className={cn(fill && "max-sm:h-18 max-sm:min-h-18 max-sm:flex-1 max-sm:resize-none")}
+          className={cn(fill && "resize-none")}
           value={value.note}
           onChange={(e) => onChange({ note: e.target.value })}
           placeholder="What's up bro?"

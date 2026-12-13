@@ -214,18 +214,25 @@ Form fields ([entry-fields.tsx](src/components/entry-fields.tsx), shared by New 
 History edit dialog) in order: Mood, Energy, Flow sliders → Success → Sleep / Activities / People /
 Markers button row → Note header (label left, compact black `!` toggle right) → Note textarea (placeholder "What's up bro?").
 
-Sleep, Activities, People and Markers sit behind one row of four toggle buttons (`ExtrasBar` in
-entry-fields.tsx, icon over label) right above the Note: tapping one opens that picker under the
-row (one at a time, tap again to close). Buttons show the picked count (amber while a pick still
-needs a rating); Sleep shows the logged level's icon + a colour dot instead. Inside the panel the
-pickers have no title; Activities / People / Markers have no Clear (deselect by tapping chips)
-and no inline "New" chip — lists are managed only in Settings (an empty picker links there).
-No "Optional" pills anywhere. On phones (`max-sm:`) New Entry is sized to exactly one screen
-(`100svh` minus the header) so Save is visible without scrolling: tighter gaps/tiles, title + date
-on one row, and a visible Note header shared with the 24 × 24 px `!` toggle. With `EntryFields fill` the Note section grows into
-leftover height between `min-h-25` and `max-h-32` (textarea minimum `min-h-18`, no mobile resize), then `justify-between` spreads the rest into the section gaps
-(a huge Note box with cramped sections looked unbalanced). Keep added rows within that budget (~660px on an iPhone 12 in Safari). New Entry remounts `EntryFields` after a save (`formKey`) so the
-open picker closes.
+Sleep, Activities, People and Markers sit behind one row of four buttons (ExtrasBar in
+entry-fields.tsx, icon over label) right above the Note. In New Entry, each opens a separate
+bounded dialog with a fixed header and Done button; the main form never grows when a picker
+opens. History Edit retains its inline pickers. Buttons show the picked count (amber while a
+pick still needs a rating); Sleep shows the logged level's icon + a colour dot. Sleep closes on
+choosing or clearing a rating. People and Activities in New Entry show one rating card at a
+time: adding a person/activity focuses its rating, picking a level returns to the selection view,
+and tapping an existing selected item reopens its rating/removal card. Long lists may scroll
+inside the dialog only, never on the New Entry page. Mobile dialogs follow the visual viewport
+above the keyboard. X observations keep their existing separate editor; its New Entry button
+sits in the Note header next to the compact important toggle instead of adding a row.
+
+New Entry (new-entry-screen in globals.css) locks document scrolling only while this route is
+mounted, uses the available dynamic viewport height minus the 57px header, and keeps Save Entry
+visible at the bottom of the card. The Note grows into the remaining space and scrolls internally
+only for long text; on short viewports spacing and success buttons compress, and short landscape
+screens switch to two columns. Other routes keep normal scrolling. The title/date share a row.
+New Entry remounts EntryFields after a save (formKey), closing any picker. No extra DB fields or
+changes to draft/rating validation are involved.
 
 New Entry behaviour:
 - **Important flag (`!`)** — independent of markers; defaults to off, toggles on/off in New Entry and History Edit, is retained by unsaved drafts, and resets after saving. Keep the compact black symbol in the Note header, right-aligned with the textarea, not in `ExtrasBar`. The selected state uses a dark outline/tinted background and `aria-pressed`.
@@ -239,8 +246,8 @@ New Entry behaviour:
 - **Sleep is optional per log** — starts `null`; tapping the selected tile again or "Clear" unsets it.
   If an earlier log today already has sleep, the picker shows a "Logged today · …" hint
   (`useSleepLoggedOn`) but doesn't copy the value.
-- **Activities are optional per log, any number** — toggle chips, then each picked activity gets
-  its own Rough/OK/Great tiles. Saving is blocked (toast) until every picked activity is rated.
+- **Activities are optional per log, any number** — choose chips, then rate each selected activity
+  using Rough/OK/Great tiles. Saving is blocked (toast) until every picked activity is rated.
   The list lives in the DB (`np_activities`, managed on Settings): logs store the activity's
   `key` (slugged from the label on creation, never changes), so renaming / re-iconing is safe.
   Icons are names from `ACTIVITY_ICONS` in [src/lib/activities.ts](src/lib/activities.ts); render
@@ -254,7 +261,8 @@ New Entry behaviour:
   (`rankByUse` in people.ts: most logged in the last 90 days, then overall, then saved order); search matches all available
   names case- and accent-insensitively, with partial words in any order and stronger matches first (`searchPeople` in search.ts).
   Enter / arrow keys / Escape work on desktop; tapping a result closes the suggestions and clears the query. Only eligible
-  people are offered, and picked people always show in separate NP rating cards below.
+  people are offered. In New Entry, selected people appear as compact rating chips and one focused
+  rating card; History Edit retains the separate NP rating cards below.
 - **Markers are optional per log, any number** — toggle chips ([marker-picker.tsx](src/components/marker-picker.tsx)).
   The list lives in the DB (`np_markers`, via `useMarkers`; added in Settings). Entries reference
   markers by id (`DecryptedEntry.markers: number[]`, from `np_entry_markers`). Markers reset to `[]` after saving.

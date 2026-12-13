@@ -31,15 +31,15 @@ export function EntryForm() {
   const latest = useLatestMetrics();
 
   return (
-    <Card className="w-full max-w-xl max-sm:flex max-sm:flex-col">
-      <CardHeader className="max-sm:flex-row max-sm:items-baseline max-sm:justify-between max-sm:p-4 max-sm:pb-3">
+    <Card className="entry-form-card w-full max-w-xl">
+      <CardHeader className="entry-form-header">
         <CardTitle className="text-xl">New Entry</CardTitle>
-        <p className="text-sm text-muted-foreground">{format(today, "EEEE, d MMMM yyyy")}</p>
+        <p className="entry-form-date text-sm text-muted-foreground">{format(today, "EEE, d MMM yyyy")}</p>
       </CardHeader>
-      <CardContent className="flex flex-col gap-6 max-sm:flex-1 max-sm:gap-4 max-sm:p-4 max-sm:pt-0">
+      <CardContent className="entry-form-content flex flex-col">
         {latest.isPending ? (
           // Wait for the previous log's values so the sliders don't visibly jump from the defaults.
-          <div className="flex h-96 items-center justify-center">
+          <div className="flex min-h-0 flex-1 items-center justify-center">
             <Loader2 className="size-5 animate-spin text-muted-foreground" />
           </div>
         ) : (
@@ -132,7 +132,7 @@ function EntryFormBody({ initial, todayKey }: { initial: EntryFieldsValue; today
         sleepLoggedToday={sleepLoggedToday}
         fill
       />
-      <Button onClick={handleSave} disabled={create.isPending} className="w-full max-sm:h-11" size="lg">
+      <Button onClick={handleSave} disabled={create.isPending} className="entry-save w-full" size="lg">
         {create.isPending && <Loader2 className="size-4 animate-spin" />}
         Save Entry
       </Button>

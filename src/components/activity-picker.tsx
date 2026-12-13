@@ -1,6 +1,7 @@
 "use client";
 
-import { Frown, Laugh, Meh, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Frown, Laugh, Meh, X } from "lucide-react";
 import type { ActivityFeeling, EntryActivity } from "@/types/db";
 import type { ActivityLookup } from "@/lib/activities";
 import { useActivities, useActivityLookup } from "@/hooks/use-lists";
@@ -69,12 +70,21 @@ export function toEntryActivities(drafts: ActivityDraft[]): EntryActivity[] {
 export function ActivityPicker({
   value,
   onChange,
+  focused = false,
 }: {
   value: ActivityDraft[];
   onChange: (value: ActivityDraft[]) => void;
+  /** New Entry rates one activity at a time. */
+  focused?: boolean;
 }) {
   const { data: list } = useActivities();
   const activityInfo = useActivityLookup();
+  const [activeKey, setActiveKey] = useState<string | null>(() => focused ? value.find((item) => item.feeling === null)?.activity ?? null : null);
+  const ratingTitle = useRef<HTMLSpanElement>(null);
+  const activeDraft = focused ? value.find((item) => item.activity === activeKey) : undefined;
+  useEffect(() => {
+    if (focused && activeKey !== null) ratingTitle.current?.focus({ preventScroll: true });
+  }, [focused, activeKey]);
   const feelingOf = new Map(value.map((a) => [a.activity, a.feeling]));
   // Visible activities in list order, plus anything already picked that's hidden or no
   // longer in the list (e.g. editing an old log) so it can still be seen and removed.
@@ -82,6 +92,11 @@ export function ActivityPicker({
   const keys = [...shown, ...value.map((a) => a.activity).filter((k) => !shown.includes(k))];
 
   function toggle(key: string) {
+    if (focused) {
+      if (!feelingOf.has(key)) onChange([...value, { activity: key, feeling: null }]);
+      setActiveKey(key);
+      return;
+    }
     onChange(
       feelingOf.has(key)
         ? value.filter((a) => a.activity !== key)
@@ -89,13 +104,19 @@ export function ActivityPicker({
     );
   }
 
+  function remove(key: string) {
+    onChange(value.filter((a) => a.activity !== key));
+    if (focused) setActiveKey(null);
+  }
+
   function rate(key: string, feeling: ActivityFeeling | null) {
     onChange(value.map((a) => (a.activity === key ? { ...a, feeling } : a)));
+    if (focused && feeling !== null) setActiveKey(null);
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
+      {!activeDraft && <div className="flex flex-wrap gap-2">
         {list && keys.length === 0 && <EmptyHint noun="activities" />}
         {keys.map((key) => {
           const { label, Icon } = activityInfo(key);
@@ -117,12 +138,18 @@ export function ActivityPicker({
             >
               <Icon className="size-4" strokeWidth={on ? 2.25 : 1.75} />
               {label}
+              {focused && on && <span className="text-[11px]">{o?.label ?? "Rate"}</span>}
             </button>
           );
         })}
-      </div>
+      </div>}
+      {focused && activeDraft && (
+        <button type="button" onClick={() => setActiveKey(null)} className="flex min-h-9 items-center gap-1.5 self-start rounded-md px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+          <ArrowLeft className="size-4" aria-hidden="true" /> Back to activities
+        </button>
+      )}
 
-      {value.map(({ activity, feeling }) => {
+      {(focused ? (activeDraft ? [activeDraft] : []) : value).map(({ activity, feeling }) => {
         const { label, Icon } = activityInfo(activity);
         return (
           <div
@@ -134,8 +161,10 @@ export function ActivityPicker({
           >
             <div className="flex items-center justify-between gap-2">
               <span
+                ref={focused ? ratingTitle : undefined}
+                tabIndex={focused ? -1 : undefined}
                 className={cn(
-                  "flex items-center gap-2 text-sm font-medium transition-colors",
+                  "flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium transition-colors outline-none",
                   feeling && FEELING_OPTIONS[feeling].text,
                 )}
               >
@@ -147,7 +176,7 @@ export function ActivityPicker({
               </span>
               <button
                 type="button"
-                onClick={() => toggle(activity)}
+                onClick={() => remove(activity)}
                 aria-label={`Remove ${label}`}
                 className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >

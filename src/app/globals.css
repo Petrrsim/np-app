@@ -168,3 +168,178 @@ body {
   background-color: var(--primary);
   color: var(--primary-foreground);
 }
+
+
+/* Only New Entry is a fixed-screen workspace. Other routes keep normal document scrolling. */
+html:has(.new-entry-screen),
+body:has(.new-entry-screen) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.new-entry-screen {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: calc(100svh - 57px);
+  height: calc(100dvh - 57px);
+  min-height: 0;
+  overflow: hidden;
+  padding: clamp(6px, 1.6dvh, 24px) clamp(10px, 3vw, 16px);
+}
+
+.new-entry-screen .entry-form-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 720px;
+  min-height: 0;
+}
+.new-entry-screen .entry-form-header {
+  flex: none;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+}
+.new-entry-screen .entry-form-date {
+  text-align: right;
+  font-size: 12px;
+}
+.new-entry-screen .entry-form-content {
+  flex: 1;
+  min-height: 0;
+  gap: clamp(8px, 1.6dvh, 16px);
+  padding: 0 16px 14px;
+}
+.new-entry-screen .entry-fields {
+  flex: 1;
+  min-height: 0;
+  justify-content: space-between;
+  gap: clamp(7px, 1.6dvh, 16px);
+}
+.new-entry-screen .entry-metrics {
+  flex: none;
+  gap: clamp(6px, 1.6dvh, 16px);
+}
+.new-entry-screen .entry-metrics > div {
+  gap: 5px;
+}
+.new-entry-screen .entry-success,
+.new-entry-screen .entry-extras {
+  flex: none;
+}
+.new-entry-screen .entry-success > div {
+  gap: 5px;
+}
+.new-entry-screen .entry-success > div > span {
+  min-height: 20px;
+}
+.new-entry-screen .entry-success button {
+  height: clamp(46px, 8dvh, 66px);
+  gap: 4px;
+}
+.new-entry-screen .entry-extras button {
+  height: clamp(42px, 7dvh, 56px);
+}
+.new-entry-screen .entry-note {
+  flex: 1;
+  min-height: 58px;
+  max-height: none;
+}
+.new-entry-screen .entry-note textarea {
+  height: 0;
+  min-height: 30px;
+  flex: 1;
+  resize: none;
+  overscroll-behavior: contain;
+}
+.new-entry-screen .entry-save {
+  flex: none;
+  height: 44px;
+}
+
+/* iOS does not zoom the entire viewport when the note gets focus. */
+@media (max-width: 639px) {
+  .new-entry-screen .entry-note textarea {
+    font-size: 16px;
+  }
+}
+
+/* Keep the controls usable even with browser chrome or a short display. */
+@media (max-height: 620px) {
+  .new-entry-screen .entry-form-header {
+    padding: 10px 12px 8px;
+  }
+  .new-entry-screen .entry-form-content {
+    padding: 0 12px 10px;
+    gap: 8px;
+  }
+  .new-entry-screen .entry-fields,
+  .new-entry-screen .entry-metrics {
+    gap: 7px;
+  }
+  .new-entry-screen .entry-metrics > div {
+    gap: 3px;
+  }
+  .new-entry-screen .entry-success > div {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .new-entry-screen .entry-success [role="radiogroup"] {
+    flex: 1;
+    min-width: 0;
+    gap: 5px;
+  }
+  .new-entry-screen .entry-success button {
+    height: 44px;
+    gap: 2px;
+  }
+  .new-entry-screen .entry-success button > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .new-entry-screen .entry-success button > span {
+    display: none;
+  }
+  .new-entry-screen .entry-note {
+    min-height: 54px;
+  }
+  .new-entry-screen .entry-save {
+    height: 40px;
+  }
+}
+
+/* Landscape phones / short desktop windows: sliders left, remaining fields right. */
+@media (max-height: 550px) and (min-width: 600px) {
+  .new-entry-screen .entry-form-card {
+    max-width: 740px;
+  }
+  .new-entry-screen .entry-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(54px, 1fr);
+    column-gap: 16px;
+    row-gap: 6px;
+  }
+  .new-entry-screen .entry-metrics {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    justify-content: space-evenly;
+  }
+  .new-entry-screen .entry-success {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .new-entry-screen .entry-extras {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .new-entry-screen .entry-note {
+    grid-column: 2;
+    grid-row: 3;
+  }
+}
