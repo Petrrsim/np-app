@@ -228,9 +228,12 @@ sits in the Note header next to the compact important toggle instead of adding a
 
 New Entry (new-entry-screen in globals.css) locks document scrolling only while this route is
 mounted, uses the available dynamic viewport height minus the 57px header, and keeps Save Entry
-visible at the bottom of the card. The Note grows into the remaining space and scrolls internally
-only for long text; on short viewports spacing and success buttons compress, and short landscape
-screens switch to two columns. Other routes keep normal scrolling. The title/date share a row.
+visible at the bottom of the card. The layout uses a Fibonacci-inspired spacing scale (5/8/13/21px),
+a 377 x 610px maximum portrait card (approximately the golden ratio), 55px choice tiles and a
+bounded 55–89px Note textarea. Extra vertical space goes to the metric group rather than the note;
+long text scrolls inside the textarea. On shorter viewports the note compresses to 34–55px, spacing
+and tiles tighten, and short landscape screens use 1:1.618 columns. Other routes keep normal
+scrolling. The title/date share a row. The Note header and its compact ! and X controls are unchanged.
 New Entry remounts EntryFields after a save (formKey), closing any picker. No extra DB fields or
 changes to draft/rating validation are involved.
 

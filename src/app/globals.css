@@ -178,6 +178,15 @@ body:has(.new-entry-screen) {
 }
 
 .new-entry-screen {
+  /* Fibonacci sizes and spacing; neighboring steps approximate the golden ratio. */
+  --entry-space-xs: 5px;
+  --entry-space-sm: 8px;
+  --entry-space-md: 13px;
+  --entry-space-lg: 21px;
+  --entry-card-width: 377px;
+  --entry-card-height: 610px;
+  --entry-tile-height: 55px;
+  --entry-note-height: clamp(55px, 12dvh, 89px);
   display: flex;
   flex: none;
   align-items: center;
@@ -187,14 +196,15 @@ body:has(.new-entry-screen) {
   height: calc(100dvh - 57px);
   min-height: 0;
   overflow: hidden;
-  padding: clamp(6px, 1.6dvh, 24px) clamp(10px, 3vw, 16px);
+  padding: clamp(5px, 1.6dvh, 13px) clamp(8px, 3vw, 13px);
 }
 
 .new-entry-screen .entry-form-card {
   display: flex;
   flex-direction: column;
   height: 100%;
-  max-height: 720px;
+  max-width: var(--entry-card-width);
+  max-height: var(--entry-card-height);
   min-height: 0;
 }
 .new-entry-screen .entry-form-header {
@@ -202,7 +212,8 @@ body:has(.new-entry-screen) {
   flex-direction: row;
   align-items: baseline;
   justify-content: space-between;
-  padding: 14px 16px 10px;
+  gap: var(--entry-space-sm);
+  padding: var(--entry-space-md) var(--entry-space-lg) var(--entry-space-sm);
 }
 .new-entry-screen .entry-form-date {
   text-align: right;
@@ -211,49 +222,59 @@ body:has(.new-entry-screen) {
 .new-entry-screen .entry-form-content {
   flex: 1;
   min-height: 0;
-  gap: clamp(8px, 1.6dvh, 16px);
-  padding: 0 16px 14px;
+  gap: var(--entry-space-md);
+  padding: 0 var(--entry-space-lg) var(--entry-space-md);
 }
 .new-entry-screen .entry-fields {
   flex: 1;
   min-height: 0;
   justify-content: space-between;
-  gap: clamp(7px, 1.6dvh, 16px);
+  gap: var(--entry-space-md);
 }
+/* Give spare space to the main metrics instead of growing the note indefinitely.
+   The 233px cap keeps the three sliders together as one visual group. */
 .new-entry-screen .entry-metrics {
-  flex: none;
-  gap: clamp(6px, 1.6dvh, 16px);
+  flex: 1 0 auto;
+  min-height: min-content;
+  max-height: 233px;
+  justify-content: space-between;
+  gap: var(--entry-space-md);
 }
 .new-entry-screen .entry-metrics > div {
-  gap: 5px;
+  gap: var(--entry-space-sm);
 }
 .new-entry-screen .entry-success,
 .new-entry-screen .entry-extras {
   flex: none;
 }
 .new-entry-screen .entry-success > div {
-  gap: 5px;
+  gap: var(--entry-space-xs);
 }
 .new-entry-screen .entry-success > div > span {
   min-height: 20px;
 }
 .new-entry-screen .entry-success button {
-  height: clamp(46px, 8dvh, 66px);
-  gap: 4px;
+  height: var(--entry-tile-height);
+  gap: var(--entry-space-xs);
+}
+.new-entry-screen .entry-success button > svg {
+  width: 20px;
+  height: 20px;
 }
 .new-entry-screen .entry-extras button {
-  height: clamp(42px, 7dvh, 56px);
+  height: var(--entry-tile-height);
 }
 .new-entry-screen .entry-note {
-  flex: 1;
-  min-height: 58px;
-  max-height: none;
+  flex: none;
+  gap: var(--entry-space-xs);
+  min-height: 0;
 }
 .new-entry-screen .entry-note textarea {
-  height: 0;
-  min-height: 30px;
-  flex: 1;
+  flex: none;
+  height: var(--entry-note-height);
+  min-height: 0;
   resize: none;
+  overflow-y: auto;
   overscroll-behavior: contain;
 }
 .new-entry-screen .entry-save {
@@ -268,18 +289,43 @@ body:has(.new-entry-screen) {
   }
 }
 
-/* Keep the controls usable even with browser chrome or a short display. */
-@media (max-height: 620px) {
+/* Compact viewports use the smaller Fibonacci steps, without hiding controls. */
+@media (max-height: 670px) {
+  .new-entry-screen {
+    --entry-note-height: clamp(34px, 9dvh, 55px);
+    --entry-tile-height: 48px;
+  }
   .new-entry-screen .entry-form-header {
-    padding: 10px 12px 8px;
+    padding: var(--entry-space-md) var(--entry-space-md) var(--entry-space-sm);
   }
   .new-entry-screen .entry-form-content {
-    padding: 0 12px 10px;
-    gap: 8px;
+    padding: 0 var(--entry-space-md) var(--entry-space-md);
+    gap: var(--entry-space-sm);
   }
   .new-entry-screen .entry-fields,
   .new-entry-screen .entry-metrics {
-    gap: 7px;
+    gap: var(--entry-space-sm);
+  }
+  .new-entry-screen .entry-metrics > div {
+    gap: var(--entry-space-xs);
+  }
+  .new-entry-screen .entry-success button {
+    gap: 2px;
+  }
+}
+
+/* On very short screens, success becomes a horizontal row and metrics tighten. */
+@media (max-height: 600px) {
+  .new-entry-screen {
+    --entry-tile-height: 44px;
+    --entry-note-height: clamp(34px, 8dvh, 55px);
+  }
+  .new-entry-screen .entry-form-header {
+    padding-block: var(--entry-space-sm);
+  }
+  .new-entry-screen .entry-fields,
+  .new-entry-screen .entry-metrics {
+    gap: var(--entry-space-xs);
   }
   .new-entry-screen .entry-metrics > div {
     gap: 3px;
@@ -287,16 +333,12 @@ body:has(.new-entry-screen) {
   .new-entry-screen .entry-success > div {
     flex-direction: row;
     align-items: center;
-    gap: 8px;
+    gap: var(--entry-space-sm);
   }
   .new-entry-screen .entry-success [role="radiogroup"] {
     flex: 1;
     min-width: 0;
-    gap: 5px;
-  }
-  .new-entry-screen .entry-success button {
-    height: 44px;
-    gap: 2px;
+    gap: var(--entry-space-xs);
   }
   .new-entry-screen .entry-success button > svg {
     width: 16px;
@@ -305,29 +347,41 @@ body:has(.new-entry-screen) {
   .new-entry-screen .entry-success button > span {
     display: none;
   }
-  .new-entry-screen .entry-note {
-    min-height: 54px;
+}
+
+/* Very short portrait screens: align the metric label and value beside its slider. */
+@media (max-height: 530px) and (max-width: 599px) {
+  .new-entry-screen .entry-metrics > div {
+    display: grid;
+    grid-template-columns: minmax(0, 100px) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--entry-space-sm);
   }
-  .new-entry-screen .entry-save {
-    height: 40px;
+  .new-entry-screen .entry-metrics > div > div:first-child {
+    gap: var(--entry-space-xs);
+  }
+  .new-entry-screen .entry-note textarea {
+    padding-block: var(--entry-space-xs);
   }
 }
 
-/* Landscape phones / short desktop windows: sliders left, remaining fields right. */
+/* Landscape phones / short desktop windows: golden-ratio columns, with the wider
+   side reserved for Success, optional fields and Note. */
 @media (max-height: 550px) and (min-width: 600px) {
   .new-entry-screen .entry-form-card {
     max-width: 740px;
   }
   .new-entry-screen .entry-fields {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(54px, 1fr);
-    column-gap: 16px;
-    row-gap: 6px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.618034fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    column-gap: var(--entry-space-lg);
+    row-gap: var(--entry-space-xs);
   }
   .new-entry-screen .entry-metrics {
     grid-column: 1;
     grid-row: 1 / 4;
+    max-height: none;
     justify-content: space-evenly;
   }
   .new-entry-screen .entry-success {
@@ -341,5 +395,11 @@ body:has(.new-entry-screen) {
   .new-entry-screen .entry-note {
     grid-column: 2;
     grid-row: 3;
+    align-self: stretch;
+  }
+  .new-entry-screen .entry-note textarea {
+    flex: 0 1 auto;
+    height: var(--entry-note-height);
+    max-height: 100%;
   }
 }
