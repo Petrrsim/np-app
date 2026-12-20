@@ -266,9 +266,9 @@ export function EntryFields({
     <div className={cn("entry-fields flex flex-col gap-5 max-sm:gap-4", fill && "min-h-0 flex-1")}>
       <div className="entry-ratings contents">
         <div className="entry-metrics flex flex-col gap-5 max-sm:gap-4">
-          <MetricSlider label="Mood" value={value.mood} onChange={(v) => onChange({ mood: v })} showScale={fill} />
-          <MetricSlider label="Energy" value={value.energy} onChange={(v) => onChange({ energy: v })} showScale={fill} />
-          <MetricSlider label="Flow" value={value.flow} onChange={(v) => onChange({ flow: v })} showScale={fill} />
+          <MetricSlider label="Mood" value={value.mood} onChange={(v) => onChange({ mood: v })} showIcon={fill} />
+          <MetricSlider label="Energy" value={value.energy} onChange={(v) => onChange({ energy: v })} showIcon={fill} />
+          <MetricSlider label="Flow" value={value.flow} onChange={(v) => onChange({ flow: v })} showIcon={fill} />
         </div>
         <div className="entry-success">
           <SuccessButtons value={value.success} onChange={(v) => onChange({ success: v })} segmented={fill} />

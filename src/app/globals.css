@@ -329,7 +329,7 @@ body:has(.new-entry-screen) {
   }
 }
 
-/* A numbered track and full-width detail rows make use of laptop space. */
+/* Full-width tracks and detail rows make use of laptop space. */
 @media (min-width: 800px) and (height > 550px) {
   .new-entry-screen {
     --inset: clamp(24px, 3.6vw, 44px);
@@ -353,12 +353,7 @@ body:has(.new-entry-screen) {
     gap: clamp(4px, 3dvh - 11px, 18px);
   }
   .new-entry-screen .entry-slider {
-    height: clamp(46px, 7.5dvh, 68px);
     margin-block: 0;
-    padding-bottom: 20px;
-  }
-  .new-entry-screen .entry-scale {
-    display: flex;
   }
   .new-entry-screen .entry-label,
   .new-entry-screen .entry-details-label {

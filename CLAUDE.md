@@ -231,9 +231,10 @@ header and locks document scrolling only while this route is mounted. On phones 
 full-height, borderless surface with a compact title/date row, three colored metric sliders
 using the Dashboard series colors, segmented Success, four optional-field shortcuts, a bounded
 Note textarea and Save Entry at the bottom. On larger displays (800px and above) the workspace
-uses a two-column layout aligned to the navigation's width (up to 992px): numbered sliders and
-Success on the left; Details list, Note and Save Entry on the right. Short landscape windows
-also use two columns, with the compact four-button shortcuts and no scale numbers. Responsive
+uses a two-column layout aligned to the navigation's width (up to 992px): colored sliders and
+Success on the left; Details list, Note and Save Entry on the right. Sliders show their current
+value beside the label, with clean tracks and no numbers below. Short landscape windows also
+use two columns, with the compact four-button shortcuts. Responsive
 spacing distributes available height across the controls and the note stays bounded (56–89px
 on regular portrait screens and 64–112px on laptops, reduced on short screens). Long notes
 scroll within the textarea. The Note header keeps its compact ! and X controls. History Edit
