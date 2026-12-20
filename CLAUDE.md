@@ -336,6 +336,10 @@ the name in the list and focus bar; `--heart` token, [heart.tsx](src/components/
 path; dashed = in it through a subgroup; tapping adds them directly), connections (pick a person,
 Negative / Neutral / Positive, optional name ≤ 80 chars; one connection per pair), and hide / delete
 (delete also removes their note, memberships and connections).
+Keep the profile name and 44 × 44 px Close button outside the scrolling body. The card follows
+the visual viewport when the iPhone keyboard opens, pans or closes. Touch inputs use 16 px text
+to avoid focus zoom. When testing, edit a long description, swipe both ways and close the card
+with the keyboard still open. Reopen to check the saved text and the initial scroll position.
 **Groups nest**: `np_person_groups.parent_id`; a group's people = its direct members + everyone in
 its subgroups (`buildGroupTree().allMembers`, which also breaks bad loops/missing parents
 defensively — the DB already rejects loops with a trigger). Deleting a group moves its subgroups up

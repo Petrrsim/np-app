@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { loggedTime } from "@/components/entry-card";
@@ -22,7 +22,7 @@ import {
   type PeopleModel,
 } from "@/hooks/use-people";
 import { useDeleteListItem, useUpdateListItem } from "@/hooks/use-lists";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,6 +47,33 @@ const SECTION_TITLE = "text-xs font-semibold uppercase tracking-wide text-muted-
 const CHIP =
   "flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-all duration-200 hover:bg-accent active:scale-[0.97]";
 
+// Safari can pan the visual viewport as well as shrink it when the keyboard opens.
+// Attach to the portalled dialog itself so the listeners live only while it is mounted.
+function fitProfileToViewport(dialog: HTMLDivElement | null) {
+  const viewport = window.visualViewport;
+  if (!dialog || !viewport) return;
+
+  const position = () => {
+    dialog.style.top = `${viewport.offsetTop + viewport.height / 2}px`;
+  };
+  const resize = () => {
+    position();
+    dialog.style.setProperty("--profile-height", `${viewport.height}px`);
+    dialog.toggleAttribute("data-compact", viewport.height < 260);
+    const field = document.activeElement;
+    if (field && dialog.contains(field) && field.matches("input, textarea")) {
+      field.scrollIntoView({ block: "nearest" });
+    }
+  };
+  resize();
+  viewport.addEventListener("resize", resize);
+  viewport.addEventListener("scroll", position);
+  return () => {
+    viewport.removeEventListener("resize", resize);
+    viewport.removeEventListener("scroll", position);
+  };
+}
+
 /**
  * A person's profile, opened from anywhere on the People page: name, log stats, the living
  * note (autosaves), groups, connections, hide / delete. Tapping a connected person opens them
@@ -69,15 +96,14 @@ export function PersonSheet({
   onClose: () => void;
 }) {
   const person = personId !== null ? model.person(personId) : undefined;
-  const scroller = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    scroller.current?.scrollTo({ top: 0 });
-  }, [personId]);
 
   return (
     <Dialog open={!!person} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent ref={scroller} className="max-h-[calc(100svh-2rem)] gap-0 overflow-y-auto p-0 sm:max-w-lg">
+      <DialogContent
+        ref={fitProfileToViewport}
+        showCloseButton={false}
+        className="group flex max-h-[calc(var(--profile-height,100dvh)-2rem)] flex-col gap-0 overflow-clip p-0 transition-none pointer-coarse:[&_input]:text-base pointer-coarse:[&_textarea]:text-base"
+      >
         {person && (
           <Profile
             key={person.id}
@@ -114,11 +140,10 @@ function Profile({
   const logCount = model.stats ? (stats?.count ?? 0) : null;
 
   return (
-    // One min-w-0 grid item: the dialog is a grid, and its auto column would otherwise grow to fit wide content.
-    <div className="min-w-0">
-      {/* Header, washed in the person's group colour */}
+    <>
+      {/* Keep the name and close control outside the scrolling profile. */}
       <div
-        className="relative flex flex-col gap-3 border-b border-border/70 px-5 pb-4 pt-5"
+        className="flex shrink-0 flex-col gap-2 border-b border-border/70 py-3 pl-5 pr-2 group-data-[compact]:flex-row group-data-[compact]:py-1"
         style={{
           background: color
             ? `linear-gradient(180deg, color-mix(in srgb, ${color} 10%, white), white)`
@@ -129,28 +154,34 @@ function Profile({
           <button
             type="button"
             onClick={onBack}
-            className="-ml-1 flex items-center gap-0.5 self-start rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="-ml-1 flex max-w-full items-center gap-0.5 self-start rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground group-data-[compact]:max-w-1/4 group-data-[compact]:self-center"
           >
-            <ChevronLeft className="size-3.5" />
-            {backName}
+            <ChevronLeft className="size-3.5 shrink-0" />
+            <span className="truncate">{backName}</span>
           </button>
         )}
-        <div className="flex items-center gap-3 pr-6">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <PersonAvatar
             name={person.name}
             color={color}
             size={56}
             hidden={person.hidden}
             vibe={person.vibe}
-            className="shadow-sm"
+            className="shadow-sm group-data-[compact]:hidden"
           />
           <NameEditor person={person} />
           <RomanticToggle person={person} />
+          <DialogClose
+            aria-label="Close"
+            className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-5" />
+          </DialogClose>
         </div>
-        <StatsStrip stats={stats} loading={!model.stats} />
       </div>
 
-      <div className="flex flex-col gap-5 px-5 py-4">
+      <div className="flex min-h-0 scroll-py-3 flex-col gap-5 overflow-y-auto overscroll-contain px-5 py-4">
+        <StatsStrip stats={stats} loading={!model.stats} />
         <XHistory items={model.xHistory?.get(person.id) ?? []} loading={model.xHistory === null} />
         <VibeEditor person={person} />
         <NoteEditor person={person} />
@@ -158,7 +189,7 @@ function Profile({
         <Connections model={model} person={person} onOpen={onOpen} />
         <Danger person={person} logCount={logCount} onDeleted={onClose} />
       </div>
-    </div>
+    </>
   );
 }
 
@@ -310,7 +341,7 @@ function StatsStrip({ stats, loading }: { stats: PersonStats | undefined; loadin
   const avg = averageNp(stats)!;
   const typical = NP_OPTIONS[Math.min(3, Math.max(1, Math.round(avg))) as 1 | 2 | 3];
   return (
-    <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] gap-px overflow-hidden rounded-xl border border-border/80 bg-border/80 text-xs">
+    <div className="grid shrink-0 grid-cols-[auto_auto_minmax(0,1fr)] gap-px overflow-hidden rounded-xl border border-border/80 bg-border/80 text-xs">
       <div className="flex flex-col gap-0.5 bg-card px-3 py-2">
         <span className="text-muted-foreground">Logs</span>
         <span className="text-base font-semibold tabular-nums">{stats.count.toLocaleString()}</span>
@@ -429,6 +460,7 @@ function NoteEditor({ person }: { person: Person }) {
           </span>
         )}
       </div>
+      {/* Keep the caret inside the visible part of a long note while typing on a phone. */}
       <Textarea
         id={`note-${person.id}`}
         value={draft}
@@ -441,7 +473,7 @@ function NoteEditor({ person }: { person: Person }) {
         }}
         onBlur={() => flushRef.current()}
         placeholder={`What matters about ${person.name}? Work, family, birthday, what they're going through…`}
-        className="max-h-80 min-h-28 resize-y bg-card leading-relaxed [field-sizing:content]"
+        className="max-h-80 min-h-28 resize-y bg-card leading-relaxed [field-sizing:content] pointer-coarse:focus:min-h-0 pointer-coarse:focus:h-[clamp(3rem,calc(var(--profile-height,100dvh)-11rem),12rem)]"
       />
     </section>
   );
