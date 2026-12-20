@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Activity, Moon, Tag, User, X, type LucideIcon } from "lucide-react";
+import { Activity, ChevronRight, Moon, Tag, User, X, type LucideIcon } from "lucide-react";
 import type { SleepQuality, SuccessStep, XNote } from "@/types/db";
 import { cn } from "@/lib/utils";
 import { MetricSlider } from "@/components/metric-slider";
@@ -86,7 +86,7 @@ function ExtrasBar({
   modal: boolean;
 }) {
   return (
-    <div className="grid grid-cols-4 gap-2">
+    <div className="entry-options grid grid-cols-4 gap-2">
       {buttons.map(({ key, label, Icon, filled, iconClass, badge }) => {
         const on = open === key;
         return (
@@ -119,6 +119,7 @@ function ExtrasBar({
             {badge?.kind === "dot" && (
               <span className={cn("absolute right-1.5 top-1.5 size-2 rounded-full", badge.className)} aria-hidden />
             )}
+            {modal && <ChevronRight className="entry-chevron hidden size-4 text-muted-foreground" aria-hidden />}
           </button>
         );
       })}
@@ -263,15 +264,18 @@ export function EntryFields({
 
   return (
     <div className={cn("entry-fields flex flex-col gap-5 max-sm:gap-4", fill && "min-h-0 flex-1")}>
-      <div className="entry-metrics flex flex-col gap-5 max-sm:gap-4">
-        <MetricSlider label="Mood" value={value.mood} onChange={(v) => onChange({ mood: v })} />
-        <MetricSlider label="Energy" value={value.energy} onChange={(v) => onChange({ energy: v })} />
-        <MetricSlider label="Flow" value={value.flow} onChange={(v) => onChange({ flow: v })} />
-      </div>
-      <div className="entry-success">
-        <SuccessButtons value={value.success} onChange={(v) => onChange({ success: v })} />
+      <div className="entry-ratings contents">
+        <div className="entry-metrics flex flex-col gap-5 max-sm:gap-4">
+          <MetricSlider label="Mood" value={value.mood} onChange={(v) => onChange({ mood: v })} showScale={fill} />
+          <MetricSlider label="Energy" value={value.energy} onChange={(v) => onChange({ energy: v })} showScale={fill} />
+          <MetricSlider label="Flow" value={value.flow} onChange={(v) => onChange({ flow: v })} showScale={fill} />
+        </div>
+        <div className="entry-success">
+          <SuccessButtons value={value.success} onChange={(v) => onChange({ success: v })} segmented={fill} />
+        </div>
       </div>
       <div className="entry-extras flex flex-col gap-3">
+        {fill && <span className="entry-details-label hidden font-medium">Details</span>}
         <ExtrasBar
           buttons={buttons}
           open={open}
@@ -330,7 +334,7 @@ export function EntryFields({
         onChange={(notes, tagged) => onChange({ xNotes: notes, people: tagged })} />
       <div className="entry-note flex min-w-0 flex-col gap-1">
         <div className="flex shrink-0 items-center justify-between">
-          <span className="text-sm font-medium">Note</span>
+          <span className="entry-label text-sm font-medium">Note</span>
           {fill && xAvailable && (
             <button type="button" onClick={openXNotes} aria-label="Edit X notes" className="ml-auto mr-2 flex h-6 items-center gap-1 rounded-md border border-destructive/30 bg-destructive/5 px-2 text-xs font-medium text-destructive">
               <X className="size-3" aria-hidden="true" /> X notes{xCount ? ` · ${xCount}` : ""}

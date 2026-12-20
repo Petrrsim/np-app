@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { format, isToday } from "date-fns";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { CalendarDays, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { EntryFields, ENTRY_DEFAULTS, type EntryFieldsValue } from "@/components/entry-fields";
 import { firstUnrated, toEntryActivities } from "@/components/activity-picker";
 import { useActivityLookup } from "@/hooks/use-lists";
@@ -31,12 +31,15 @@ export function EntryForm() {
   const latest = useLatestMetrics();
 
   return (
-    <Card className="entry-form-card w-full max-w-xl">
-      <CardHeader className="entry-form-header">
-        <CardTitle className="text-xl">New Entry</CardTitle>
-        <p className="entry-form-date text-sm text-muted-foreground">{format(today, "EEE, d MMM yyyy")}</p>
+    <Card className="entry-form-card flex min-h-0 w-full flex-col">
+      <CardHeader className="entry-form-header shrink-0 flex-row items-center justify-between">
+        <h1 className="font-semibold leading-tight tracking-tight">New Entry</h1>
+        <time dateTime={format(today, "yyyy-MM-dd")} className="entry-form-date flex items-center gap-2 text-muted-foreground">
+          <CalendarDays className="size-4" aria-hidden />
+          {format(today, "EEE, d MMM yyyy")}
+        </time>
       </CardHeader>
-      <CardContent className="entry-form-content flex flex-col">
+      <CardContent className="entry-form-content flex min-h-0 flex-1 flex-col">
         {latest.isPending ? (
           // Wait for the previous log's values so the sliders don't visibly jump from the defaults.
           <div className="flex min-h-0 flex-1 items-center justify-center">

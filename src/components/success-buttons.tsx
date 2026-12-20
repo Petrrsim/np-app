@@ -62,14 +62,20 @@ function StepMarker({ step, bar, lit }: { step: SuccessStep; bar: string; lit: b
 export function SuccessButtons({
   value,
   onChange,
+  segmented = false,
 }: {
   value: SuccessStep;
   onChange: (value: SuccessStep) => void;
+  segmented?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <span className="flex min-h-6 items-center text-sm font-medium">Success</span>
-      <div role="radiogroup" aria-label="Success" className="grid grid-cols-3 gap-2">
+      <span className="entry-label flex min-h-6 items-center text-sm font-medium">Success</span>
+      <div
+        role="radiogroup"
+        aria-label="Success"
+        className={cn("grid grid-cols-3", segmented ? "entry-segments gap-1 rounded-xl bg-muted p-1" : "gap-2")}
+      >
         {STEPS.map((step) => {
           const o = SUCCESS_OPTIONS[step];
           const selected = value === step;
@@ -81,19 +87,22 @@ export function SuccessButtons({
               aria-checked={selected}
               onClick={() => onChange(step)}
               className={cn(
-                "group flex h-20 max-sm:h-16 max-sm:gap-1 flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-card text-xs font-medium text-muted-foreground transition-all duration-200 hover:bg-accent active:scale-[0.97]",
-                selected && cn(o.active, o.text, "hover:bg-transparent"),
+                "group flex items-center justify-center gap-1.5 font-medium text-muted-foreground transition-all duration-200 active:scale-[0.97]",
+                segmented
+                  ? cn("rounded-lg text-sm hover:text-foreground", selected && cn("bg-card shadow-sm", o.text))
+                  : cn("h-20 max-sm:h-16 max-sm:gap-1 flex-col rounded-xl border border-border bg-card text-xs hover:bg-accent", selected && cn(o.active, o.text, "hover:bg-transparent")),
               )}
             >
               <o.Icon
                 className={cn(
-                  "size-6 max-sm:size-5 transition-transform duration-200 group-hover:-translate-y-0.5",
+                  "transition-transform duration-200 group-hover:-translate-y-0.5",
+                  segmented ? "size-4" : "size-6 max-sm:size-5",
                   selected && "scale-110",
                 )}
                 strokeWidth={selected ? 2.5 : 1.75}
               />
               {o.label}
-              <StepMarker step={step} bar={o.bar} lit={selected} />
+              {!segmented && <StepMarker step={step} bar={o.bar} lit={selected} />}
             </button>
           );
         })}

@@ -214,8 +214,8 @@ Form fields ([entry-fields.tsx](src/components/entry-fields.tsx), shared by New 
 History edit dialog) in order: Mood, Energy, Flow sliders → Success → Sleep / Activities / People /
 Markers button row → Note header (label left, compact black `!` toggle right) → Note textarea (placeholder "What's up bro?").
 
-Sleep, Activities, People and Markers sit behind one row of four buttons (ExtrasBar in
-entry-fields.tsx, icon over label) right above the Note. In New Entry, each opens a separate
+Sleep, Activities, People and Markers use four shortcuts (ExtrasBar in entry-fields.tsx),
+in one row on phones and as a Details list on larger displays. In New Entry, each opens a separate
 bounded dialog with a fixed header and Done button; the main form never grows when a picker
 opens. History Edit retains its inline pickers. Buttons show the picked count (amber while a
 pick still needs a rating); Sleep shows the logged level's icon + a colour dot. Sleep closes on
@@ -226,14 +226,19 @@ inside the dialog only, never on the New Entry page. Mobile dialogs follow the v
 above the keyboard. X observations keep their existing separate editor; its New Entry button
 sits in the Note header next to the compact important toggle instead of adding a row.
 
-New Entry (new-entry-screen in globals.css) locks document scrolling only while this route is
-mounted, uses the available dynamic viewport height minus the 57px header, and keeps Save Entry
-visible at the bottom of the card. The layout uses a Fibonacci-inspired spacing scale (5/8/13/21px),
-a 377 x 610px maximum portrait card (approximately the golden ratio), 55px choice tiles and a
-bounded 55–89px Note textarea. Extra vertical space goes to the metric group rather than the note;
-long text scrolls inside the textarea. On shorter viewports the note compresses to 34–55px, spacing
-and tiles tighten, and short landscape screens use 1:1.618 columns. Other routes keep normal
-scrolling. The title/date share a row. The Note header and its compact ! and X controls are unchanged.
+New Entry (new-entry-screen in globals.css) fills the available dynamic viewport beneath the
+header and locks document scrolling only while this route is mounted. On phones the card is a
+full-height, borderless surface with a compact title/date row, three colored metric sliders
+using the Dashboard series colors, segmented Success, four optional-field shortcuts, a bounded
+Note textarea and Save Entry at the bottom. On larger displays (800px and above) the workspace
+uses a two-column layout aligned to the navigation's width (up to 992px): numbered sliders and
+Success on the left; Details list, Note and Save Entry on the right. Short landscape windows
+also use two columns, with the compact four-button shortcuts and no scale numbers. Responsive
+spacing distributes available height across the controls and the note stays bounded (56–89px
+on regular portrait screens and 64–112px on laptops, reduced on short screens). Long notes
+scroll within the textarea. The Note header keeps its compact ! and X controls. History Edit
+retains its original sliders, Success tiles and inline pickers. Other routes keep normal
+document scrolling.
 New Entry remounts EntryFields after a save (formKey), closing any picker. No extra DB fields or
 changes to draft/rating validation are involved.
 
