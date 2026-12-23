@@ -100,8 +100,7 @@ export function AnniversaryAlerts() {
   const { data: entries, isLoading, isError, isFetching, refetch } = useEntries();
   const windows = useMemo(() => lookbackWindows(entries ?? [], today), [entries, today]);
   const warnings = windows.filter((window) => window.warning);
-  const visible = windows.filter((window) => window.years === 1 || window.warning);
-  const selected = visible.find((window) => window.years === selectedYear) ?? visible[0];
+  const selected = windows.find((window) => window.years === selectedYear) ?? windows[0];
   const level = warnings.at(-1)?.years;
   const label = warnings.length ? `Rewind — warnings for ${warnings.map((window) => `${window.years} ${window.years === 1 ? "year" : "years"} ago`).join(", ")}` : "Rewind — on this day";
 
@@ -128,7 +127,7 @@ export function AnniversaryAlerts() {
           <DialogClose asChild><Button type="button" variant="ghost" size="icon" aria-label="Close" className="-mr-1 -mt-1 size-11 shrink-0"><X aria-hidden /></Button></DialogClose>
         </div>
         {!isLoading && (!isError || entries) && <div className="flex shrink-0 gap-1.5 border-b px-4 py-3 sm:px-5" aria-label="Lookback year">
-          {visible.map((window) => <Button key={window.years} type="button" size="sm" variant="outline" aria-pressed={selected.years === window.years} onClick={() => setSelectedYear(window.years)} className={cn("h-9 min-w-0 flex-1 gap-1 px-2 text-xs", selected.years === window.years ? "border-primary bg-primary text-primary-foreground hover:bg-primary/85 hover:text-primary-foreground" : "bg-card", window.warning && selected.years !== window.years && warningStyle[window.years])}>
+          {windows.map((window) => <Button key={window.years} type="button" size="sm" variant="outline" aria-pressed={selected.years === window.years} onClick={() => setSelectedYear(window.years)} className={cn("h-9 min-w-0 flex-1 gap-1 px-2 text-xs", selected.years === window.years ? "border-primary bg-primary text-primary-foreground hover:bg-primary/85 hover:text-primary-foreground" : "bg-card", window.warning && selected.years !== window.years && warningStyle[window.years])}>
             {window.years} {window.years === 1 ? "year" : "years"} ago
             {window.warning && <span aria-label="Warning" className={cn("size-1.5 shrink-0 rounded-full", selected.years === window.years ? "bg-amber-300" : "bg-current")} />}
           </Button>)}
