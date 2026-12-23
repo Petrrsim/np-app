@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChartSpline, History, ScanSearch, Settings, Trophy, UsersRound, type LucideIcon } from "lucide-react";
+import { AnniversaryAlerts } from "@/components/anniversary-alerts";
 import { NpLogo } from "@/components/np-logo";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ export function AppHeader() {
                 aria-label={l.label}
                 aria-current={pathname === l.href ? "page" : undefined}
                 className={cn(
-                  "flex min-h-8 shrink-0 items-center justify-center rounded-lg px-2 py-1 text-xs font-medium transition-all sm:px-3 md:text-sm",
+                  "flex min-h-8 shrink-0 items-center justify-center rounded-lg px-2 py-1 text-xs font-medium transition-all max-[359px]:px-1.5 sm:px-3 md:text-sm",
                   pathname === l.href
                     ? "bg-card text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
@@ -56,17 +57,20 @@ export function AppHeader() {
             ))}
           </nav>
         </div>
-        {/* Sign out lives on the Settings page (Account). */}
-        <Button
-          asChild
-          variant="ghost"
-          size="icon"
-          className={cn("size-8 shrink-0 sm:size-10", pathname === "/settings" && "bg-muted text-foreground")}
-        >
-          <Link href="/settings" aria-label="Settings" aria-current={pathname === "/settings" ? "page" : undefined}>
-            <Settings className="size-4" />
-          </Link>
-        </Button>
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <AnniversaryAlerts />
+          {/* Sign out lives on the Settings page (Account). */}
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className={cn("size-8 shrink-0 sm:size-10", pathname === "/settings" && "bg-muted text-foreground")}
+          >
+            <Link href="/settings" aria-label="Settings" aria-current={pathname === "/settings" ? "page" : undefined}>
+              <Settings className="size-4" />
+            </Link>
+          </Button>
+        </div>
       </div>
     </header>
   );

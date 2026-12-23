@@ -8,6 +8,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 > Supabase backend (data + edge functions) was preserved and is documented in
 > [SUPABASE.md](SUPABASE.md). Single-user personal diary — seven screens (New Entry, History, Dashboard, People, Detective, Challenges, Settings) + login.
 
+## What NP means
+
+**NP stands for Neural Performance** — the user's overall indicator of their state, not a single slider or a clinical measure. It is the combination of the numerical values that describe how the person is doing. High NP typically means high overall life energy: good mood, high energy (the opposite of tiredness), high flow (how smoothly situations connect during a given day), and a greater chance of success. These are subjective observations in the diary, not a guarantee of success or an objective measurement of someone else. The app does not define a universal mathematical NP formula; feature-specific estimates must be labeled as such.
+
+## NP anniversary reminders
+
+The bell beside Settings is quiet when no reminders are due and highlights/counts active periods when the diary contains a qualifying historical low-NP anniversary. The read-only dialog lists each prior period, severity, original and anniversary dates, daily estimates, every log (including notes, X notes and ratings), and links to the original History entries. It does not interrupt New Entry or claim that a low period will recur.
+
+`src/lib/anniversaries.ts` computes a reminder-specific score: average available mood/energy/flow (including legacy numeric strings and actual minimum ratings), adjusted by ±0.5 for success/failure, bounded to 1–12. Sleep, activity and person ratings are contextual and not included. Missing or invalid ratings (including 0) are ignored; logs entirely without state ratings cannot independently trigger an alert, but their notes appear alongside rated logs from qualifying days. A day qualifies if its average is ≤5 or any log is ≤4 (1-year reminder); deep if the day average is ≤3.5 or any log is ≤3 (also 2 years). Any recorded score of 1 in mood or flow qualifies independently (also 3 years). Consecutive qualifying calendar days are merged; the strongest severity determines anniversary years. Missing or nonqualifying days break a period. Calendar anniversaries (Feb 29 clamps to Feb 28) are active from the day before the historical period's anniversary start through its anniversary end, inclusive. The local calendar day refreshes on focus, visibility and periodically while open. Thresholds are initial defaults, not an established NP definition. `src/lib/anniversaries.test.ts` covers these rules and date boundaries.
+
+`src/components/anniversary-alerts.tsx` subscribes to the existing cached, decrypted `useEntries` history inside the protected header; it adds no DB schema, network service, plaintext storage or push notifications. The indicator works when the authenticated app is open. Do not send note content outside the existing private diary path.
+
 ## Skills
 
 - **senior-fullstack** ([.claude/skills/senior-fullstack/](.claude/skills/senior-fullstack/)) — use for web-app
