@@ -89,6 +89,15 @@ export function useCreatePerson() {
       }
       return data;
     },
+    onSuccess: async (person) => {
+      // New Entry can select the saved id and show its name immediately, without a refetch.
+      await qc.cancelQueries({ queryKey: PEOPLE_KEY });
+      qc.setQueryData<Person[]>(PEOPLE_KEY, (old) =>
+        old ? [...old.filter((p) => p.id !== person.id), person].sort((a, b) =>
+          (a.position ?? Infinity) - (b.position ?? Infinity) || a.id - b.id,
+        ) : old,
+      );
+    },
     onSettled: (_data, _err, vars) => {
       void qc.invalidateQueries({ queryKey: PEOPLE_KEY });
       if (vars.groupIds?.length) void qc.invalidateQueries({ queryKey: GROUPS_KEY });

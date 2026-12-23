@@ -1,9 +1,9 @@
 "use client";
 
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Plus, Search, User, X } from "lucide-react";
+import { Loader2, Plus, Search, User, UserPlus, X } from "lucide-react";
 import type { Person } from "@/types/db";
-import { searchPeople } from "@/lib/search";
+import { newPersonName, searchPeople } from "@/lib/search";
 import { cn } from "@/lib/utils";
 
 const MAX_RESULTS = 5;
@@ -15,6 +15,10 @@ export function PersonSelect({
   onSelect,
   taggedIds,
   counts,
+  alwaysOpen = false,
+  allPeople,
+  onCreate,
+  creating = false,
 }: {
   candidates: Pick<Person, "id" | "name">[];
   label: string;
@@ -22,6 +26,12 @@ export function PersonSelect({
   taggedIds?: ReadonlySet<number>;
   /** Optional log counts for the History filter. */
   counts?: ReadonlyMap<number, number>;
+  /** New Entry keeps suggestions visible without requiring input focus. */
+  alwaysOpen?: boolean;
+  /** Full list, including hidden/selected people, for duplicate prevention. */
+  allPeople?: readonly Pick<Person, "name">[];
+  onCreate?: (name: string) => void;
+  creating?: boolean;
 }) {
   const inputId = useId();
   const listId = useId();
@@ -31,8 +41,13 @@ export function PersonSelect({
   const [active, setActive] = useState(0);
   const matches = useMemo(() => searchPeople(candidates, query), [candidates, query]);
   const results = matches.slice(0, MAX_RESULTS);
-  const activeIndex = Math.min(active, Math.max(0, results.length - 1));
+  const expanded = alwaysOpen || open;
+  const createName = onCreate && allPeople ? newPersonName(query, allPeople) : null;
+  const optionCount = results.length + (createName ? 1 : 0);
+  const activeIndex = Math.min(active, Math.max(0, optionCount - 1));
   const activePerson = results[activeIndex];
+  const createActive = !!createName && activeIndex === results.length;
+  const createId = listId + "-create";
 
   function close() {
     setOpen(false);
@@ -41,37 +56,39 @@ export function PersonSelect({
   }
 
   function choose(id: number, dismissKeyboard = false) {
+    if (creating) return;
     close();
     onSelect(id);
     if (dismissKeyboard) inputRef.current?.blur();
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing || creating) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const direction = event.key === "ArrowDown" ? 1 : -1;
       setOpen(true);
-      if (results.length) {
-        setActive(open ? (activeIndex + direction + results.length) % results.length : direction === 1 ? 0 : results.length - 1);
+      if (optionCount) {
+        setActive(expanded ? (activeIndex + direction + optionCount) % optionCount : direction === 1 ? 0 : optionCount - 1);
       }
     } else if (event.key === "Enter") {
       // Never submit the entry while using the search field.
       event.preventDefault();
-      if (open && activePerson) choose(activePerson.id);
+      if (expanded && activePerson) choose(activePerson.id);
+      else if (expanded && createActive && createName) onCreate?.(createName);
       else setOpen(true);
-    } else if (event.key === "Escape" && open) {
+    } else if (event.key === "Escape" && (alwaysOpen ? !!query : open)) {
       event.preventDefault();
       event.stopPropagation();
       close();
     }
   }
 
-  if (!candidates.length) return null;
+  if (!alwaysOpen && !candidates.length) return null;
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5" onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) close();
+      if (!alwaysOpen && !event.currentTarget.contains(event.relatedTarget)) close();
     }}>
       <label htmlFor={inputId} className="flex items-center gap-1 text-xs font-medium">
         <Plus className="size-3.5" aria-hidden="true" /> {label}
@@ -84,9 +101,11 @@ export function PersonSelect({
           type="text"
           role="combobox"
           aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={open ? listId : undefined}
-          aria-activedescendant={open && activePerson ? listId + "-" + activePerson.id : undefined}
+          data-person-search={alwaysOpen ? "" : undefined}
+          aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined}
+          aria-activedescendant={expanded ? (activePerson ? listId + "-" + activePerson.id : createActive ? createId : undefined) : undefined}
+          disabled={creating}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="none"
@@ -107,6 +126,7 @@ export function PersonSelect({
           <button
             type="button"
             tabIndex={-1}
+            disabled={creating}
             aria-label="Clear person search"
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => {
@@ -121,7 +141,7 @@ export function PersonSelect({
           </button>
         )}
       </div>
-      {open && (
+      {expanded && (
         <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
           <div id={listId} role="listbox" aria-label="Matching people" className="divide-y divide-border/60">
             {results.map((person, index) => (
@@ -131,6 +151,7 @@ export function PersonSelect({
                 type="button"
                 role="option"
                 aria-selected={index === activeIndex}
+                disabled={creating}
                 tabIndex={-1}
                 onPointerDown={(event) => event.preventDefault()}
                 onMouseEnter={() => setActive(index)}
@@ -153,10 +174,36 @@ export function PersonSelect({
                 <Plus className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
             ))}
+            {createName && (
+              <button
+                id={createId}
+                type="button"
+                role="option"
+                aria-selected={createActive}
+                tabIndex={-1}
+                disabled={creating}
+                onPointerDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActive(results.length)}
+                onClick={() => onCreate?.(createName)}
+                className={cn(
+                  "flex min-h-11 w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm font-medium text-foreground hover:bg-accent disabled:opacity-60",
+                  createActive && "bg-accent",
+                )}
+              >
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground text-background">
+                  {creating ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <UserPlus className="size-3.5" aria-hidden="true" />}
+                </span>
+                <span className="min-w-0 flex-1 break-words">{creating ? "Adding…" : <>Add “{createName}” as a new person</>}</span>
+              </button>
+            )}
           </div>
           <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
-            {matches.length === 0
-              ? "No matching people."
+            {alwaysOpen && !query.trim() && onCreate
+              ? "Type a name to search or add someone new."
+              : alwaysOpen && query.trim().length > 40 && matches.length === 0
+                ? "New names must be 40 characters or fewer."
+                : matches.length === 0
+              ? (alwaysOpen && allPeople && query.trim() && !createName ? "This name is already in your people." : "No matching people.")
               : matches.length > MAX_RESULTS
                 ? (query.trim() ? "Showing " + MAX_RESULTS + " of " + matches.length + " matches. Refine your search." : "Suggested people · Type to search all " + matches.length + ".")
                 : results.length + (results.length === 1 ? " person" : " people")}

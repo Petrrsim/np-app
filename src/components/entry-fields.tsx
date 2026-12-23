@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Activity, ChevronRight, Moon, Tag, User, X, type LucideIcon } from "lucide-react";
 import type { SleepQuality, SuccessStep, XNote } from "@/types/db";
 import { cn } from "@/lib/utils";
@@ -281,7 +282,13 @@ export function EntryFields({
           open={open}
           onToggle={(key, trigger) => {
             extraTrigger.current = trigger;
-            setOpen((o) => (o === key ? null : key));
+            if (fill && key === "people" && open !== key) {
+              // Mount and focus while still in the initiating tap (important for iOS keyboards).
+              flushSync(() => setOpen(key));
+              extraDialog.current?.querySelector<HTMLInputElement>("[data-person-search]")?.focus({ preventScroll: true });
+            } else {
+              setOpen((o) => (o === key ? null : key));
+            }
           }}
           panelId={panelId}
           modal={fill}
@@ -297,7 +304,8 @@ export function EntryFields({
               className="flex max-h-[var(--np-dialog-height,calc(100dvh-24px))] flex-col gap-3 overflow-hidden max-sm:top-[var(--np-dialog-top,12px)] max-sm:translate-y-0 max-sm:p-4"
               onOpenAutoFocus={(event) => {
                 event.preventDefault();
-                extraTitle.current?.focus({ preventScroll: true });
+                const search = open === "people" ? extraDialog.current?.querySelector<HTMLInputElement>("[data-person-search]") : null;
+                (search ?? extraTitle.current)?.focus({ preventScroll: true });
               }}
               onCloseAutoFocus={(event) => {
                 event.preventDefault();

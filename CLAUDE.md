@@ -275,15 +275,21 @@ New Entry behaviour:
   labels/icons via `useActivityLookup()` (unknown keys fall back to the key + a generic icon).
 - **People are optional per log, any number** — like activities (pick people, then rate each
   person's NP with Low/OK/Great tiles; saving is blocked until all are rated), but the list lives
-  in the DB like markers (`np_people`, via `usePeople`; added on the People page). Stored in
+  in the DB like markers (`np_people`, via `usePeople`; managed on the People page and quick-added from New Entry). Stored in
   `np_entry_people` (merged into `DecryptedEntry.people`); resets to `[]` after saving. Colours reuse the `--feel-*` tokens; battery icons.
   `PersonSelect` (shared with the X dialog, History Edit and History People filter) is a compact search-first combobox, not a native dropdown.
   It shows up to five suggestions (or matching names) with no long scrolling list. Empty queries retain usage-based order
   (`rankByUse` in people.ts: most logged in the last 90 days, then overall, then saved order); search matches all available
   names case- and accent-insensitively, with partial words in any order and stronger matches first (`searchPeople` in search.ts).
   Enter / arrow keys / Escape work on desktop; tapping a result closes the suggestions and clears the query. Only eligible
-  people are offered. In New Entry, selected people appear as compact rating chips and one focused
-  rating card; History Edit retains the separate NP rating cards below.
+  people are offered. In New Entry, the chooser opens already focused with visible suggestions; after rating, the
+  suggestions are visible again. Typing a new name (1–40 characters, no case-insensitive exact duplicate
+  including hidden or selected people) offers an explicit Add as a new person option. It uses the existing
+  `useCreatePerson` mutation, immediately selects the saved person and opens their required NP rating
+  card. Only the name is required; optional profile details can be edited on People. The new profile persists
+  independently of saving or discarding the entry. Selected people appear as compact rating chips and one
+  focused rating card; History Edit retains the separate NP rating cards below and its original search behavior.
+  History filters and X observation selection retain their original behavior.
 - **Markers are optional per log, any number** — toggle chips ([marker-picker.tsx](src/components/marker-picker.tsx)).
   The list lives in the DB (`np_markers`, via `useMarkers`; added in Settings). Entries reference
   markers by id (`DecryptedEntry.markers: number[]`, from `np_entry_markers`). Markers reset to `[]` after saving.

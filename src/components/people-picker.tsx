@@ -3,10 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BatteryFull, BatteryLow, BatteryMedium, Loader2, User, X } from "lucide-react";
 import type { EntryPerson, Person, PersonNp } from "@/types/db";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 import { LevelTiles, type LevelOption } from "@/components/level-tiles";
 import { useEntries, usePeople } from "@/hooks/use-entries";
+import { useCreatePerson } from "@/hooks/use-people";
+import { toast } from "sonner";
 import { rankByUse } from "@/lib/people";
+import { newPersonName } from "@/lib/search";
 import { todayDay } from "@/lib/stats";
 import { EmptyHint } from "@/components/marker-picker";
 import { PersonSelect } from "@/components/person-select";
@@ -71,7 +74,7 @@ export function toEntryPeople(drafts: PersonDraft[]): EntryPerson[] {
 }
 
 /**
- * Optional people: toggle any number of the user's people (the list is managed on the People page),
+ * Optional people: toggle any number of the user's people (profiles are managed on the People page; New Entry supports quick-add),
  * then rate each picked person's NP (life energy, 1–3). Picked people keep their pick order.
  * A search-first chooser (shared with the X dialog) offers only unselected, visible people.
  * Suggestions keep their usage-based order. Selected people have separate rating cards.
@@ -88,6 +91,13 @@ export function PeoplePicker({
 }) {
   const { data: people, isPending } = usePeople();
   const { data: entries } = useEntries();
+  const create = useCreatePerson();
+  const creating = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [activeId, setActiveId] = useState<number | null>(() => focused ? value.find((person) => person.np === null)?.person_id ?? null : null);
   const ratingTitle = useRef<HTMLSpanElement>(null);
   const activeDraft = focused ? value.find((person) => person.person_id === activeId) : undefined;
@@ -100,10 +110,28 @@ export function PeoplePicker({
   const candidates = ranked.filter((p) => !p.hidden && !npOf.has(p.id));
   const nameOf = (id: number) => people?.find((p) => p.id === id)?.name ?? "…";
 
+  function select(id: number) {
+    onChange([...value, { person_id: id, np: null }]);
+    if (focused) setActiveId(id);
+  }
+
   function add(id: number) {
-    if (candidates.some((p) => p.id === id)) {
-      onChange([...value, { person_id: id, np: null }]);
-      if (focused) setActiveId(id);
+    if (!creating.current && candidates.some((p) => p.id === id)) select(id);
+  }
+
+  async function createAndSelect(query: string) {
+    const name = people && newPersonName(query, people);
+    if (!name || creating.current) return;
+    creating.current = true;
+    try {
+      const person = await create.mutateAsync({ name });
+      // The profile is saved independently. Don't update a discarded/closed entry picker.
+      if (mounted.current) select(person.id);
+      toast.success(`${person.name} added`);
+    } catch (err) {
+      toast.error(errorMessage(err, "Couldn't add them"));
+    } finally {
+      creating.current = false;
     }
   }
 
@@ -120,10 +148,20 @@ export function PeoplePicker({
   return (
     <div className="flex flex-col gap-2">
       {isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
-      {people && !people.some((p) => !p.hidden) && value.length === 0 && (
+      {!focused && people && !people.some((p) => !p.hidden) && value.length === 0 && (
         <EmptyHint noun="people" href="/people" page="People" />
       )}
-      {!activeDraft && <PersonSelect candidates={candidates} label={value.length ? "Add another person" : "Add person"} onSelect={add} />}
+      {!activeDraft && (
+        <PersonSelect
+          candidates={candidates}
+          label={value.length ? "Add another person" : "Add person"}
+          onSelect={add}
+          alwaysOpen={focused}
+          allPeople={focused ? people : undefined}
+          onCreate={focused && people ? (name) => void createAndSelect(name) : undefined}
+          creating={create.isPending}
+        />
+      )}
       {focused && !activeDraft && value.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted-foreground">Selected · {value.length}</span>
@@ -133,6 +171,7 @@ export function PeoplePicker({
                 key={person_id}
                 type="button"
                 aria-label={"Edit NP for " + nameOf(person_id)}
+                disabled={create.isPending}
                 onClick={() => setActiveId(person_id)}
                 className={cn(CHIP, "min-h-9 min-w-0 max-w-full text-foreground", np !== null ? NP_OPTIONS[np].badge : "border-feel-ok/40 text-feel-ok")}
               >

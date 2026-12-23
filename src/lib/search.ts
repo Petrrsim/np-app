@@ -113,3 +113,10 @@ export function searchPeople<T extends { name: string }>(candidates: readonly T[
     return [{ person, rank }];
   }).sort((a, b) => a.rank - b.rank).map(({ person }) => person);
 }
+
+/** Quick-add uses the full people list (including hidden and already selected names). */
+export function newPersonName(query: string, people: readonly { name: string }[]): string | null {
+  const name = query.trim();
+  if (!name || name.length > 40 || people.some((p) => p.name.trim().toLowerCase() === name.toLowerCase())) return null;
+  return name;
+}

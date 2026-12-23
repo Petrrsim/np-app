@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldText, matchedTerms, searchPeople, splitMatches, splitTerms, termsRegex } from "@/lib/search";
+import { foldText, matchedTerms, newPersonName, searchPeople, splitMatches, splitTerms, termsRegex } from "@/lib/search";
 
 const marked = (parts: { text: string; match: boolean }[]) => parts.filter((p) => p.match).map((p) => p.text);
 
@@ -91,5 +91,22 @@ describe("searchPeople", () => {
   it("does not mutate the supplied candidates", () => {
     ids("jan");
     expect(people.map((person) => person.id)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+});
+
+describe("newPersonName", () => {
+  const people = [{ name: "Anna" }, { name: "Hidden Person", hidden: true }];
+  it("trims a new name, even when the candidate list is empty", () => {
+    expect(newPersonName("  José  ", [])).toBe("José");
+    expect(newPersonName("Anna Maria", people)).toBe("Anna Maria");
+  });
+  it("rejects empty or overlong names", () => {
+    expect(newPersonName("   ", people)).toBeNull();
+    expect(newPersonName("a".repeat(41), people)).toBeNull();
+    expect(newPersonName("a".repeat(40), people)).toBe("a".repeat(40));
+  });
+  it("prevents exact case-insensitive duplicates, including hidden people", () => {
+    expect(newPersonName(" ANNA ", people)).toBeNull();
+    expect(newPersonName("hidden person", people)).toBeNull();
   });
 });
