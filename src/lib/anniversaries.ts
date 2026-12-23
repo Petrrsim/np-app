@@ -1,85 +1,40 @@
 import type { DecryptedEntry } from "@/types/db";
-import { chronological, mean, toDay } from "@/lib/stats";
+import { chronological, toDay } from "@/lib/stats";
 
-// A reminder-specific estimate, not a universal definition of Neural Performance.
-// A small success adjustment keeps the three state ratings dominant.
-const LOW_DAY = 5;
-const LOW_EVENT = 4;
-const DEEP_DAY = 3.5;
-const DEEP_EVENT = 3;
+export const LOOKBACK_YEARS = [1, 2, 3] as const;
+export type LookbackYear = typeof LOOKBACK_YEARS[number];
 const DAY_MS = 86_400_000;
+export const WARNING_THRESHOLD: Record<LookbackYear, number> = { 1: 3, 2: 2, 3: 1 };
 
-export type DipSeverity = "low" | "deep" | "critical";
-export interface DipDay {
+export interface LookbackDay {
   day: number;
-  score: number;
-  lowest: number;
-  severity: DipSeverity;
   entries: DecryptedEntry[];
+  warning: boolean;
 }
-export interface DipPeriod {
-  start: number;
-  end: number;
-  severity: DipSeverity;
-  days: DipDay[];
-  lowest: number;
-}
-export interface Anniversary extends DipPeriod {
-  key: string;
-  years: 1 | 2 | 3;
-  anniversaryStart: number;
-  anniversaryEnd: number;
+export interface LookbackWindow {
+  years: LookbackYear;
+  center: number;
+  days: LookbackDay[];
+  warning: boolean;
 }
 
-const severityRank = { low: 1, deep: 2, critical: 3 } as const;
-
-function metric(value: unknown): number | null {
-  // Imported entries can contain numeric strings, including a real recorded minimum of 1.
-  // Missing and out-of-scale values must never be treated as a recorded minimum.
+export function validRating(value: unknown): number | null {
+  // Legacy logs may contain numeric strings. Missing and out-of-scale values (including 0)
+  // must never be treated as a recorded minimum.
   if (value == null || (typeof value !== "number" && typeof value !== "string") || String(value).trim() === "") return null;
   const n = Number(value);
   return Number.isFinite(n) && n >= 1 && n <= 12 ? n : null;
 }
 
-export function reminderScore(entry: DecryptedEntry): number | null {
-  const state = mean([entry.mood, entry.energy, entry.flow].map(metric).filter((n): n is number => n !== null));
-  if (state === null) return null;
-  const success = entry.success_step == null ? 0 : Number(entry.success_step);
-  const adjustment = success === -1 || success === 1 ? success * 0.5 : 0;
-  return Math.max(1, Math.min(12, state + adjustment));
+/** Compare a valid individual state rating to the selected lookback year threshold. */
+export function isWarningRating(value: unknown, years: LookbackYear): boolean {
+  const rating = validRating(value);
+  return rating !== null && rating <= WARNING_THRESHOLD[years];
 }
 
-/** Adjacent qualifying calendar days form one period; unlogged/normal days break it. */
-export function dipPeriods(entries: DecryptedEntry[]): DipPeriod[] {
-  const byDay = new Map<number, DecryptedEntry[]>();
-  for (const entry of chronological(entries)) {
-    const day = toDay(entry.entry_date);
-    if (!Number.isFinite(day)) continue;
-    const list = byDay.get(day);
-    if (list) list.push(entry);
-    else byDay.set(day, [entry]);
-  }
-  const periods: DipPeriod[] = [];
-  for (const [day, logs] of byDay) {
-    const scores = logs.map(reminderScore).filter((n): n is number => n !== null);
-    const score = mean(scores);
-    if (score === null) continue;
-    const lowest = Math.min(...scores);
-    const hasMinimum = logs.some((e) => metric(e.mood) === 1 || metric(e.flow) === 1);
-    if (!hasMinimum && score > LOW_DAY && lowest > LOW_EVENT) continue;
-    const severity: DipSeverity = hasMinimum ? "critical" : score <= DEEP_DAY || lowest <= DEEP_EVENT ? "deep" : "low";
-    const dip: DipDay = { day, score, lowest, severity, entries: logs };
-    const previous = periods.at(-1);
-    if (previous && previous.end + 1 === day) {
-      previous.end = day;
-      previous.days.push(dip);
-      previous.lowest = Math.min(previous.lowest, lowest);
-      if (severityRank[severity] > severityRank[previous.severity]) previous.severity = severity;
-    } else {
-      periods.push({ start: day, end: day, severity, days: [dip], lowest });
-    }
-  }
-  return periods;
+/** A single low mood, energy or flow rating qualifies, regardless of other scores. */
+export function hasLookbackWarning(entry: DecryptedEntry, years: LookbackYear): boolean {
+  return [entry.mood, entry.energy, entry.flow].some((value) => isWarningRating(value, years));
 }
 
 /** Shift a calendar date, clamping Feb 29 to Feb 28 in non-leap years. */
@@ -91,17 +46,23 @@ export function anniversaryDay(day: number, years: number): number {
   return Date.UTC(year, month, Math.min(original.getUTCDate(), last)) / DAY_MS;
 }
 
-/** Active beginning one calendar day before the anniversary, through its final day. */
-export function activeAnniversaries(periods: DipPeriod[], today: number): Anniversary[] {
-  const alerts: Anniversary[] = [];
-  for (const period of periods) {
-    for (const years of [1, 2, 3] as const) {
-      if (years > severityRank[period.severity]) continue;
-      const anniversaryStart = anniversaryDay(period.start, years);
-      const anniversaryEnd = anniversaryDay(period.end, years);
-      if (today < anniversaryStart - 1 || today > anniversaryEnd) continue;
-      alerts.push({ ...period, key: `${period.start}:${period.end}:${years}`, years, anniversaryStart, anniversaryEnd });
-    }
+/** Three calendar-day windows, centered on today's date 1, 2 and 3 years earlier. */
+export function lookbackWindows(entries: DecryptedEntry[], today: number): LookbackWindow[] {
+  const centers = LOOKBACK_YEARS.map((years) => ({ years, center: anniversaryDay(today, -years) }));
+  const dates = new Set(centers.flatMap(({ center }) => [center - 1, center, center + 1]));
+  const byDay = new Map<number, DecryptedEntry[]>();
+  const relevant = chronological(entries.filter((entry) => dates.has(toDay(entry.entry_date))));
+  for (const entry of relevant) {
+    const day = toDay(entry.entry_date);
+    const list = byDay.get(day);
+    if (list) list.push(entry);
+    else byDay.set(day, [entry]);
   }
-  return alerts.sort((a, b) => severityRank[b.severity] - severityRank[a.severity] || a.anniversaryStart - b.anniversaryStart || a.years - b.years);
+  return centers.map(({ years, center }) => {
+    const days = [center - 1, center, center + 1].map((day): LookbackDay => {
+      const entries = byDay.get(day) ?? [];
+      return { day, entries, warning: entries.some((entry) => hasLookbackWarning(entry, years)) };
+    });
+    return { years, center, days, warning: days.some((day) => day.warning) };
+  });
 }

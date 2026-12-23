@@ -1,63 +1,67 @@
 import { describe, expect, it } from "vitest";
 import { entry } from "@/test/fixtures";
-import { activeAnniversaries, anniversaryDay, dipPeriods, reminderScore } from "./anniversaries";
+import { anniversaryDay, hasLookbackWarning, lookbackWindows, validRating } from "./anniversaries";
 import { toDay } from "./stats";
 
-const low = (date: string, value = 4) => entry({ entry_date: date, mood: value, energy: value, flow: value });
-const alerts = (entries: ReturnType<typeof entry>[], date: string) => activeAnniversaries(dipPeriods(entries), toDay(date));
+const log = (date: string, value = 6) => entry({ entry_date: date, mood: value, energy: value, flow: value });
+const windows = (entries: ReturnType<typeof entry>[], date: string) => lookbackWindows(entries, toDay(date));
+const warnings = (entries: ReturnType<typeof entry>[], date: string) => windows(entries, date).filter((w) => w.warning).map((w) => w.years);
 
-describe("NP anniversary reminders", () => {
-  it("groups adjacent days and shows the March 25–28 anniversary from March 24 through March 28", () => {
-    const logs = [low("2025-03-28"), low("2025-03-25"), low("2025-03-26"), low("2025-03-27")];
-    expect(alerts(logs, "2026-03-23")).toHaveLength(0);
-    const [alert] = alerts(logs, "2026-03-24");
-    expect(alert.days.map((d) => d.day)).toEqual([25, 26, 27, 28].map((d) => toDay(`2025-03-${d}`)));
-    expect(alert.years).toBe(1);
-    expect(alerts(logs, "2026-03-28")).toHaveLength(1);
-    expect(alerts(logs, "2026-03-29")).toHaveLength(0);
-    expect(alerts(logs, "2027-03-24")).toHaveLength(0);
-  });
-  it("detects a single low event, includes better and note-only logs that day, and does not bridge gaps", () => {
+describe("NP rewind lookbacks", () => {
+  it("includes all logs on the three adjacent calendar days even without a warning", () => {
     const note = entry({ entry_date: "2025-03-25", mood: null, energy: null, flow: null, comment: "context" });
-    const logs = [low("2025-03-25"), low("2025-03-25", 10), note, low("2025-03-27"), low("2025-03-28", 10), low("2025-03-29")];
-    const periods = dipPeriods(logs);
-    expect(periods).toHaveLength(3);
-    expect(periods[0].days[0].entries).toContain(note);
-    expect(periods[0].days[0].entries).toHaveLength(3);
+    const logs = [log("2025-03-23"), log("2025-03-26"), log("2025-03-24"), note, log("2025-03-25"), log("2025-03-27")];
+    const [window] = windows(logs, "2026-03-25");
+    expect(window.days.map((d) => d.day)).toEqual([24, 25, 26].map((d) => toDay(`2025-03-${d}`)));
+    expect(window.days.map((d) => d.entries.length)).toEqual([1, 2, 1]);
+    expect(window.days[1].entries).toContain(note);
+    expect(window.warning).toBe(false);
   });
-  it("extends deep dips to the second year and minimum mood or flow to the third, even with other high ratings", () => {
-    const deep = [low("2024-03-25", 3)];
-    expect(alerts(deep, "2026-03-24")[0].severity).toBe("deep");
-    expect(alerts(deep, "2027-03-24")).toHaveLength(0);
-    for (const minimum of [{ mood: 1 }, { flow: 1 }]) {
-      const logs = [entry({ entry_date: "2023-03-25", mood: 12, energy: 12, flow: 12, ...minimum })];
-      for (const year of [2024, 2025, 2026]) expect(alerts(logs, `${year}-03-24`)[0].severity).toBe("critical");
-      expect(alerts(logs, "2027-03-24")).toHaveLength(0);
+  it("warns for years 1 and 2 at individual rating thresholds 3 and 2 respectively", () => {
+    for (const metric of ["mood", "energy", "flow"] as const) {
+      const logs = [entry({ entry_date: "2025-03-25", mood: 10, energy: 10, flow: 10, [metric]: 3 }), entry({ entry_date: "2024-03-25", mood: 10, energy: 10, flow: 10, [metric]: 2 })];
+      expect(warnings(logs, "2026-03-25")).toEqual([1, 2]);
     }
+    expect(warnings([log("2025-03-25", 3.1), log("2024-03-25", 2.1)], "2026-03-25")).toEqual([]);
+    expect(warnings([log("2024-03-25", 3)], "2026-03-25")).toEqual([]);
+    expect(hasLookbackWarning(entry({ mood: 3, energy: 12, flow: 12, success_step: 1 }), 1)).toBe(true);
+    expect(hasLookbackWarning(entry({ mood: 3.1, energy: 3.1, flow: 3.1, success_step: -1 }), 1)).toBe(false);
   });
-  it("uses the strongest severity across a consecutive period", () => {
-    const logs = [low("2024-03-25"), low("2024-03-26", 3)];
-    expect(alerts(logs, "2026-03-24")[0].days).toHaveLength(2);
+  it("gives advance notice and keeps a warning visible for the adjacent day after the anniversary", () => {
+    const logs = [log("2025-03-25", 3)];
+    expect(warnings(logs, "2026-03-23")).toEqual([]);
+    for (const day of [24, 25, 26]) expect(warnings(logs, `2026-03-${day}`)).toEqual([1]);
+    expect(warnings(logs, "2026-03-27")).toEqual([]);
   });
-  it("ignores missing metrics, accepts numeric strings and adjusts for success", () => {
+  it("uses a real mood, energy or flow rating of 1 in the 3-year window even with otherwise high scores", () => {
+    for (const minimum of [{ mood: 1 }, { energy: 1 }, { flow: 1 }]) {
+      const low = entry({ entry_date: "2023-03-25", mood: 12, energy: 12, flow: 12, ...minimum });
+      expect(warnings([low], "2026-03-24")).toEqual([3]);
+    }
+    expect(warnings([log("2023-03-25", 2)], "2026-03-25")).toEqual([]);
+  });
+  it("reports simultaneous warnings by year number, and low and normal logs coexist", () => {
+    const logs = [log("2025-03-25", 3), log("2025-03-25", 10), log("2024-03-25", 2), log("2023-03-25", 1)];
+    expect(warnings(logs, "2026-03-25")).toEqual([1, 2, 3]);
+    expect(windows(logs, "2026-03-25")[0].days[1].entries).toHaveLength(2);
+  });
+  it("ignores missing and invalid ratings and accepts numeric strings", () => {
     const empty = entry({ mood: null, energy: null, flow: null, success_step: -1 });
-    expect(reminderScore(empty)).toBeNull();
-    expect(dipPeriods([empty])).toEqual([]);
-    expect(dipPeriods([entry({ mood: 0, energy: 12, flow: 0 })])).toEqual([]);
-    expect(reminderScore(entry({ mood: 0, energy: null, flow: 0 }))).toBeNull();
-    expect(reminderScore(entry({ mood: "4" as unknown as number, energy: 6, flow: null, success_step: -1 }))).toBe(4.5);
-    expect(reminderScore(entry({ mood: 5, energy: 5, flow: 5, success_step: 1 }))).toBe(5.5);
-    expect(dipPeriods([entry({ mood: null, energy: 10, flow: null })])).toEqual([]);
-    expect(dipPeriods([entry({ mood: "1" as unknown as number, energy: 12, flow: null })])[0].severity).toBe("critical");
+    expect(hasLookbackWarning(empty, 1)).toBe(false);
+    const invalid = entry({ mood: 0, energy: 12, flow: 0 });
+    expect(hasLookbackWarning(invalid, 1)).toBe(false);
+    expect(hasLookbackWarning(invalid, 3)).toBe(false);
+    for (const number of [null, undefined, "", "  ", 0, -1, 13, "NaN"]) expect(validRating(number)).toBeNull();
+    expect(validRating("4")).toBe(4);
+    expect(hasLookbackWarning(entry({ mood: "1" as unknown as number, energy: 12, flow: null }), 3)).toBe(true);
   });
-  it("uses calendar years (not 365 days), handles leap day and a period crossing New Year", () => {
-    expect(anniversaryDay(toDay("2024-02-29"), 1)).toBe(toDay("2025-02-28"));
-    expect(alerts([low("2024-02-29")], "2025-02-27")).toHaveLength(1);
-    expect(alerts([low("2024-12-31"), low("2025-01-01")], "2026-01-01")).toHaveLength(1);
-    expect(alerts([low("2024-12-31"), low("2025-01-01")], "2026-01-02")).toHaveLength(0);
-  });
-  it("returns simultaneous reminders, strongest first", () => {
-    const logs = [low("2025-03-25"), low("2024-03-25", 3), low("2023-03-25", 1)];
-    expect(alerts(logs, "2026-03-24").map((a) => a.years)).toEqual([3, 2, 1]);
+  it("clamps leap days and includes adjacent dates across year boundaries", () => {
+    expect(anniversaryDay(toDay("2024-02-29"), -1)).toBe(toDay("2023-02-28"));
+    expect(windows([], "2024-02-29")[0].center).toBe(toDay("2023-02-28"));
+    const logs = [log("2024-12-31", 3), log("2025-01-01"), log("2025-01-02")];
+    expect(windows(logs, "2026-01-01")[0].days.map((d) => d.entries.length)).toEqual([1, 1, 1]);
+    expect(warnings(logs, "2026-01-01")).toEqual([1]);
+    expect(warnings(logs, "2026-01-02")).toEqual([]);
+    expect(windows([], "2026-03-25").every((w) => w.days.length === 3 && !w.warning)).toBe(true);
   });
 });
