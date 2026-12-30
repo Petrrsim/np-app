@@ -104,10 +104,24 @@ describe("resolveLists / restoreRows", () => {
       flow: null,
       success_step: null,
       sleep_quality: 1,
+      has_nightmares: false,
       is_important: false,
       created_at: "2026-01-01T10:00:00+00:00",
     });
     expect(restoreRows(rec({ success: "no" }), resolveLists([], lists)).update.success_step).toBe(-1);
+  });
+
+  it("preserves nightmares during restore without changing log identity", () => {
+    const log = rec({ sleep: "poor", nightmares: true });
+    const unmarked = { ...log, nightmares: false };
+    const legacy = rec({ sleep: "poor" });
+    const maps = resolveLists([log], lists);
+    expect(restoreRows(log, maps).update.has_nightmares).toBe(true);
+    expect(restoreRows(unmarked, maps).update.has_nightmares).toBe(false);
+    expect(restoreRows(legacy, maps).update.has_nightmares).toBe(false);
+    expect(content(log)).not.toBe(content(unmarked));
+    expect(fingerprint(log)).toBe(fingerprint(unmarked));
+    expect(planRestore([log], [unmarked]).differs).toHaveLength(1);
   });
 
   it("activityKeyFor matches the app's slug rule", () => {

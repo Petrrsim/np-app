@@ -113,6 +113,8 @@ export interface NpEntry {
   success_step: SuccessStep | null;
   tiredness: number | null;
   sleep_quality: SleepQuality | null;
+  /** Explicitly recorded nightmares, only with poor sleep. */
+  has_nightmares: boolean;
   is_important: boolean;
   comment: string | null;
   comment_encrypted: string | null;
@@ -149,6 +151,8 @@ export interface SaveEntryPayload {
   note: string;
   /** Not sent to save-entry — written via a direct table update after the insert. */
   sleep: SleepQuality | null;
+  /** Not sent to the legacy edge functions. */
+  nightmares: boolean;
   /** Not sent to save-entry — saved with other non-sensitive columns. */
   important: boolean;
   /** Not sent to save-entry — inserted into np_entry_activities after the insert. */
@@ -168,6 +172,8 @@ export interface UpdateEntryPayload {
   flow: number;
   success: SuccessStep;
   sleep: SleepQuality | null;
+  /** Not sent to the legacy edge functions. */
+  nightmares: boolean;
   important: boolean;
   /** Replaces the entry's activities (direct table writes). */
   activities: EntryActivity[];

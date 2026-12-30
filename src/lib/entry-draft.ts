@@ -1,5 +1,6 @@
 import type { EntryFieldsValue } from "@/components/entry-fields";
 import { isXNote } from "@/lib/x-notes";
+import { changeSleepQuality } from "@/lib/sleep-state";
 
 /**
  * The unsaved New Entry form, kept in localStorage so a reload (or iOS discarding the tab)
@@ -44,6 +45,7 @@ function isFields(v: unknown): v is EntryFieldsValue {
     [-1, 0, 1].includes(f.success as number) &&
     (f.important === undefined || typeof f.important === "boolean") &&
     (f.sleep === null || [1, 2, 3].includes(f.sleep as number)) &&
+    (f.nightmares === undefined || typeof f.nightmares === "boolean") &&
     Array.isArray(f.activities) &&
     Array.isArray(f.people) &&
     Array.isArray(f.markers) &&
@@ -57,7 +59,7 @@ export function loadEntryDraft(): EntryDraft | null {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
     const d = JSON.parse(raw) as Partial<EntryDraft>;
-    return typeof d.savedAt === "string" && isFields(d.fields) ? { savedAt: d.savedAt, fields: { ...d.fields, important: d.fields.important ?? false } } : null;
+    return typeof d.savedAt === "string" && isFields(d.fields) ? { savedAt: d.savedAt, fields: { ...d.fields, important: d.fields.important ?? false, ...changeSleepQuality(d.fields.sleep, d.fields.nightmares) } } : null;
   } catch {
     return null;
   }

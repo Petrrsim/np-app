@@ -19,6 +19,7 @@
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-sleep-poor: var(--sleep-poor);
+  --color-nightmares: var(--nightmares);
   --color-sleep-fine: var(--sleep-fine);
   --color-sleep-good: var(--sleep-good);
   --color-feel-rough: var(--feel-rough);
@@ -75,6 +76,7 @@
 
   /* sleep quality scale: warm (restless) → cool night-blue (rested) */
   --sleep-poor: #e11d48;
+  --nightmares: #7e4caa;
   --sleep-fine: #c2620a;
   --sleep-good: #4f46e5;
   /* activity feeling scale: rose (rough) → amber (ok) → teal (great) */

@@ -144,6 +144,12 @@ Added 2026-12-13. The existing `public.np_entries` table has a separate `is_impo
 - **Backfill completed and verified on 2026-12-13:** [scripts/backfill-important.mjs](scripts/backfill-important.mjs) used the authenticated decrypted-history loader to match literal `(!)` in regular notes or X-note text. Scanned 4,985 logs, found 35 matches, flagged 34 new logs (1 was already flagged), verified all 35. Original note text was unchanged. No note plaintext or credentials were printed. The one-time push-triggered workflow [backfill-important.yml](.github/workflows/backfill-important.yml) also supports manual dispatch; do not rerun routinely, since it would re-flag matching legacy notes that the user later deliberately unflags. The script defaults to dry run without `--apply`. See [successful backfill run](https://github.com/Petrrsim/np-app/actions/runs/49164932094).
 - Tests for flag-only drafts, export preservation and restore comparison live in `src/lib/entry-important.test.ts` and `scripts/restore-plan.test.mjs`.
 
+## Nightmares
+
+Poor sleep now reveals a compact, optional purple Nightmares pill in the shared Sleep picker. Fine, Good and Clear dismiss the New Entry dialog immediately as before; Poor keeps it open until Done, so the detail can be set. Changing/clearing sleep to anything other than Poor clears nightmares. The New Entry Sleep shortcut uses a purple dot when nightmares are flagged; the main layout stays fixed. History Edit uses the same contextual picker, and the previous-sleep hint shows nightmares when recorded earlier that day without copying them.
+
+The separate rectangular Nightmare badge appears next to the existing sleep badge in shared entry cards (also in Rewind cards, without changing warning logic). History's independent Nightmares filter combines with date, note search, important, markers and people, and their counts reflect that filter. The new `np_entries.has_nightmares boolean not null default false` column (migration [20261230232532_add_entry_nightmares_flag.sql](supabase/migrations/20261230232532_add_entry_nightmares_flag.sql)) is constrained to Poor sleep and uses the existing RLS metadata path. Old logs and drafts are unflagged. JSON/CSV, nightly backup, and restore preserve it; older backup records default false. No note encryption/Edge Function changes.
+
 ## Architecture
 
 A personal "diary" tool recording mood/energy/flow (sliders, 1–12), success (No −1 / Neutral 0 /
@@ -151,8 +157,8 @@ Yes 1), an optional sleep quality (Poor 1 / Fine 2 / Good 3), optional activitie
 by feeling (Rough 1 / OK 2 / Great 3), optional people each rated by their NP / life energy (Low 1 / OK 2 / Great 3),
 optional markers (user-defined tags), an independent important flag (`!`) and an encrypted note. Several logs
 per day are normal (e.g. morning + afternoon). **New Entry** (`/`) always logs for today; **History**
-lists logs newest→oldest with per-log edit/delete and five combinable filters: a calendar date,
-a word search over notes, an important-only `!` toggle, a marker filter and a person filter (chips with counts; a log must carry every selected
+lists logs newest→oldest with per-log edit/delete and six combinable filters: a calendar date,
+a word search over notes, an important-only `!` toggle, a Nightmare filter, a marker filter and a person filter (chips with counts; a log must carry every selected
 marker and include every selected person). The marker / person filters are collapsed behind
 "Markers" / "People" toggle badges under the search (picked count on the badge); tapping one
 opens its panel (one at a time, with Clear). Markers use chips; People uses the shared search-first
@@ -165,7 +171,7 @@ History search: client-side over the already-decrypted `comment` (no server quer
 encrypted at rest). Matching is case- and diacritic-insensitive and substring-based ("uz" finds
 "Už"); matches are highlighted with `<mark>` in [entry-card.tsx](src/components/entry-card.tsx)
 via the `highlight` prop. Helpers (`foldText`, `splitMatches`) live in
-[src/lib/search.ts](src/lib/search.ts). Marker / person chip counts reflect the date + word + important filters and the other chip filter.
+[src/lib/search.ts](src/lib/search.ts). Marker / person chip counts reflect the date + word + important + nightmares filters and the other chip filter.
 
 History performance (~5k logs): the page folds all notes once on first search (not per
 keystroke) and renders cards in chunks of 40 as you scroll (`EntryList` in the history page) —
@@ -263,7 +269,7 @@ New Entry behaviour:
   draft is loaded) and on sign-out — the note sits there in plain text until then.
 - **Sliders carry over** from the most recent log (any day) via `useLatestMetrics`; the form shows a
   spinner until that resolves so sliders don't jump from the defaults (6). After saving, sliders keep
-  the saved values; success resets to 0, sleep to `null`, activities to `[]`, important to `false`, note to `""`.
+  the saved values; success resets to 0, sleep to `null`, nightmares to `false`, activities to `[]`, important to `false`, note to `""`.
 - **Sleep is optional per log** — starts `null`; tapping the selected tile again or "Clear" unsets it.
   If an earlier log today already has sleep, the picker shows a "Logged today · …" hint
   (`useSleepLoggedOn`) but doesn't copy the value.
@@ -403,12 +409,12 @@ The backend contract is documented in full in [SUPABASE.md](SUPABASE.md). Two pa
    for entry read/write — never query `np_entries.comment`/`comment_encrypted` directly.
 2. **Direct table access** — non-sensitive data only, with RLS handling authorization: `np_profiles`
    reads/updates, entry deletion, metric edits in `useUpdateEntry`, and everything about
-   `sleep_quality` and `is_important`. The deployed edge functions don't know these fields (and their source is lost —
-   see SUPABASE.md; **never redeploy them**), so `edge.ts` strips `sleep` and `important` from edge payloads;
+   `sleep_quality`, `has_nightmares` and `is_important`. The deployed edge functions don't know these fields (and their source is lost —
+   see SUPABASE.md; **never redeploy them**), so `edge.ts` strips `sleep`, `nightmares` and `important` from edge payloads;
    `useCreateEntry` calls `save-entry` then sets the optional metadata on the new row (returned `id`, else
-   newest row for that date) when sleep is set or important is true. `useUpdateEntry` writes both fields,
+   newest row for that date) when sleep is set or important is true. `useUpdateEntry` writes all three fields,
    including `is_important: false` when unflagging. `useEntries` merges paginated direct RLS-scoped
-   `select id, sleep_quality, is_important` reads by id (`fetchEntryMetadataById`); do not filter out
+   `select id, sleep_quality, has_nightmares, is_important` reads by id (`fetchEntryMetadataById`); do not filter out
    rows with null sleep, because they may be important.
    Activities live in their own table `np_entry_activities` (direct access, same pattern: insert
    after `save-entry`, delete-dropped + upsert on edit, merged into `DecryptedEntry.activities`).
@@ -443,7 +449,7 @@ The backend contract is documented in full in [SUPABASE.md](SUPABASE.md). Two pa
   on a saved row (unrated picks exist only as form-side `ActivityDraft`s); `DecryptedEntry` narrows
   `comment` to `string` and always has `activities` (`[]` when none); `SaveEntryPayload` requires
   `entry_date` (`yyyy-MM-dd`), `UpdateEntryPayload` targets by `id`. Both payloads and `EntryFieldsValue`
-  use `important: boolean`; persisted/decrypted entries use `is_important: boolean`.
+  use `important: boolean` and `nightmares: boolean`; persisted/decrypted entries use `is_important: boolean` and `has_nightmares: boolean`.
 
 ## Environment
 
@@ -494,7 +500,7 @@ Backup and restore share the Supabase sign-in + full-history loader in [scripts/
 (`node --env-file=.env.backup scripts/restore-from-backup.mjs np-diary-backup.json [--apply] [--limit N] [--include-removed]`):
 dry run by default; compares the backup with the app and, with `--apply`, recreates the missing logs —
 `save-entry` (so the note is encrypted by the app's own function), then a direct update of metrics,
-success, sleep, `is_important` and the original `created_at`, then the tag rows; missing activities/people/markers are
+success, sleep, `has_nightmares`, `is_important` and the original `created_at`, then the tag rows; missing activities/people/markers are
 created hidden. Logs get new ids; existing logs are never modified; logs marked `removed_from_app` are
 skipped unless asked. Re-runs are safe: logs restored earlier are matched by date + exact `created_at` +
 metrics + note (`fingerprint` in [scripts/restore-plan.mjs](scripts/restore-plan.mjs), the pure tested part),

@@ -25,6 +25,7 @@ export function content(r) {
   return JSON.stringify([
     fingerprint(r),
     r.sleep ?? null,
+    r.nightmares === true,
     r.important === true,
     r.activities.map((a) => `${nameKey(a.activity)}:${a.feeling}`).sort(),
     r.people.map((p) => `${nameKey(p.person)}:${p.np}`).sort(),
@@ -147,6 +148,7 @@ export function restoreRows(log, maps) {
       flow: log.flow,
       success_step: success,
       sleep_quality: log.sleep ? SLEEP[log.sleep] : null,
+      has_nightmares: log.sleep === "poor" && log.nightmares === true,
       is_important: log.important === true,
       created_at: log.created_at,
     },

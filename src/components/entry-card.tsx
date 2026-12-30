@@ -7,7 +7,7 @@ import type { DecryptedEntry } from "@/types/db";
 import { Card, CardContent } from "@/components/ui/card";
 import { EditEntryDialog } from "@/components/edit-entry-dialog";
 import { DeleteEntryButton } from "@/components/delete-entry-button";
-import { SleepBadge } from "@/components/sleep-picker";
+import { NightmareBadge, SleepBadge } from "@/components/sleep-picker";
 import { SuccessBadge } from "@/components/success-buttons";
 import { ActivityBadge } from "@/components/activity-picker";
 import { PersonBadge } from "@/components/people-picker";
@@ -72,6 +72,7 @@ export const EntryCard = memo(function EntryCard({
             <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
               <SuccessBadge value={entry.success_step} />
               {entry.sleep_quality && <SleepBadge value={entry.sleep_quality} />}
+              {entry.has_nightmares && <NightmareBadge />}
               {entry.activities?.map((a) => <ActivityBadge key={a.activity} value={a} />)}
               {entry.people?.map((p) => {
                 const name = nameOf(p.person_id);

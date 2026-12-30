@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { edge } from "@/lib/edge";
 import { decodeEntryNote } from "@/lib/x-notes";
+import { changeSleepQuality, type SleepSelection } from "@/lib/sleep-state";
 import type {
   DecryptedEntry,
   EntryActivity,
@@ -75,6 +76,7 @@ async function fetchAllEntries(): Promise<DecryptedEntry[]> {
         comment: note,
         xNotes,
         sleep_quality: metadata.get(e.id)?.sleep_quality ?? null,
+        has_nightmares: metadata.get(e.id)?.has_nightmares ?? false,
         is_important: metadata.get(e.id)?.is_important ?? false,
         activities: activities.get(e.id) ?? [],
         people: people.get(e.id) ?? [],
@@ -88,13 +90,13 @@ async function fetchAllEntries(): Promise<DecryptedEntry[]> {
 /** Optional metadata not guaranteed to be returned by the deployed decrypt-entries function.
  * Read directly under RLS and merge by id, including flags on entries without sleep.
  */
-type EntryMetadata = Pick<DecryptedEntry, "sleep_quality" | "is_important">;
+type EntryMetadata = Pick<DecryptedEntry, "sleep_quality" | "has_nightmares" | "is_important">;
 async function fetchEntryMetadataById(pages: number[]): Promise<Map<number, EntryMetadata>> {
   const results = await Promise.all(
     pages.map((i) =>
       supabase
         .from("np_entries")
-        .select("id, sleep_quality, is_important")
+        .select("id, sleep_quality, has_nightmares, is_important")
         .order("id")
         .range(i * PAGE_SIZE, (i + 1) * PAGE_SIZE - 1),
     ),
@@ -105,6 +107,7 @@ async function fetchEntryMetadataById(pages: number[]): Promise<Map<number, Entr
     for (const row of data ?? []) {
       map.set(row.id, {
         sleep_quality: row.sleep_quality as SleepQuality | null,
+        has_nightmares: row.has_nightmares === true,
         is_important: row.is_important === true,
       });
     }
@@ -336,17 +339,17 @@ export function useSleepLoggedOn(entryDate: string) {
   return useQuery({
     // Prefixed with ENTRIES_KEY so every entry mutation's invalidation refreshes it too.
     queryKey: [...ENTRIES_KEY, "sleep-on", entryDate],
-    queryFn: async (): Promise<SleepQuality | null> => {
+    queryFn: async (): Promise<SleepSelection | null> => {
       const { data, error } = await supabase
         .from("np_entries")
-        .select("sleep_quality")
+        .select("sleep_quality, has_nightmares")
         .eq("entry_date", entryDate)
         .not("sleep_quality", "is", null)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       if (error) throw error;
-      return (data?.sleep_quality as SleepQuality | undefined) ?? null;
+      return data ? changeSleepQuality(data.sleep_quality as SleepQuality, data.has_nightmares) : null;
     },
   });
 }
@@ -370,9 +373,9 @@ export function useCreateEntry() {
       if (payload.sleep != null || payload.important) {
         const { error } = await supabase
           .from("np_entries")
-          .update({ sleep_quality: payload.sleep, is_important: payload.important })
+          .update({ sleep_quality: payload.sleep, has_nightmares: changeSleepQuality(payload.sleep, payload.nightmares).nightmares, is_important: payload.important })
           .eq("id", id);
-        if (error) throw new Error(`Entry saved, but sleep/important flag failed: ${error.message}`);
+        if (error) throw new Error(`Entry saved, but sleep/entry metadata failed: ${error.message}`);
       }
       try {
         await insertActivities(id, payload.activities);
@@ -410,10 +413,10 @@ export function useUpdateEntry() {
       // The deployed `update-entry` only writes the comment, so the non-sensitive metrics
       // are updated via direct table access (RLS authorizes), matching delete/profile writes.
       await edge.updateEntry(payload);
-      const { mood, energy, flow, success, sleep, important } = payload;
+      const { mood, energy, flow, success, sleep, nightmares, important } = payload;
       const { error } = await supabase
         .from("np_entries")
-        .update({ mood, energy, flow, success_step: success, sleep_quality: sleep, is_important: important })
+        .update({ mood, energy, flow, success_step: success, sleep_quality: sleep, has_nightmares: changeSleepQuality(sleep, nightmares).nightmares, is_important: important })
         .eq("id", payload.id);
       if (error) throw error;
       await replaceActivities(payload.id, payload.activities);

@@ -32,6 +32,7 @@ detectSessionInUrl: true } })`. Auth is Supabase Auth (email). The typed contrac
 | `success_step`      | `-1 \| 0 \| 1` \| null       | literal union, NOT a free number |
 | `comment_encrypted` | string \| null               | ciphertext; the real note is stored here |
 | `sleep_quality`     | smallint \| null (check 1–3) | optional: 1 poor · 2 fine · 3 good; null = not logged on this entry (added 2026-11-13) |
+| `has_nightmares`    | boolean not null default false | Explicit Poor-sleep detail; true requires sleep_quality = 1. |
 | `created_at`        | timestamptz (string)         | default `now()`; updatable by the user (restore sets it back) |
 
 Checked 2026-11-24: the table has **only** these columns — `tiredness`, `comment`, `keyword` and
@@ -206,7 +207,7 @@ Invoked via `supabase.functions.invoke(name, { body })`:
 - **`sleep_quality` bypasses the edge functions** (it's non-sensitive and the deployed functions
   don't know about it). `useCreateEntry` calls `save-entry`, then sets `sleep_quality` with a direct
   update on the new row (using the returned `id`, or the newest row for that date as fallback).
-  Reads merge a direct `select id, sleep_quality` into the decrypted entries by `id`.
+  Reads merge direct `select id, sleep_quality, has_nightmares, is_important` into the decrypted entries by `id`. The nightmares flag is written and read alongside quality and cleared when sleep is no longer Poor. It never passes to the legacy functions.
 - **Activities bypass the edge functions** too. `useCreateEntry` inserts `np_entry_activities`
   rows for the new entry id (same id resolution as sleep); `useUpdateEntry` deletes dropped
   activities and upserts the rest (`onConflict: entry_id,activity`); reads merge them in by

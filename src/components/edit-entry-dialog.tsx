@@ -28,6 +28,7 @@ function toFields(e: DecryptedEntry): EntryFieldsValue {
     flow: e.flow ?? 6,
     success: (e.success_step ?? 0) as SuccessStep,
     sleep: e.sleep_quality ?? null,
+    nightmares: e.has_nightmares === true && e.sleep_quality === 1,
     important: e.is_important ?? false,
     activities: (e.activities ?? []).map((a) => ({ ...a })),
     people: (e.people ?? []).map((p) => ({ ...p })),

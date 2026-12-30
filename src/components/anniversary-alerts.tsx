@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowUpRight, Rewind, X } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { Button } from "@/components/ui/button";
+import { NightmareBadge } from "@/components/sleep-picker";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useEntries } from "@/hooks/use-entries";
 import { hasLookbackWarning, isWarningRating, lookbackWindows, validRating, type LookbackWindow, type LookbackYear } from "@/lib/anniversaries";
@@ -34,6 +35,7 @@ function HistoricalLog({ entry, years, onNavigate }: { entry: DecryptedEntry; ye
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-xs font-medium text-muted-foreground">{time ?? "Log"}{entry.is_important ? " · ! Important" : ""}</span>
+          {entry.has_nightmares && <NightmareBadge />}
         </div>
         <Link href={`/history?entry=${entry.id}`} onClick={onNavigate} className="inline-flex shrink-0 items-center gap-1 rounded px-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" aria-label={`Open log from ${entry.entry_date}${time ? ` at ${time}` : ""} in History`}>
           History <ArrowUpRight className="size-3.5" aria-hidden />

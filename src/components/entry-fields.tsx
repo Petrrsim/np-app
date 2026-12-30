@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { Activity, ChevronRight, Moon, Tag, User, X, type LucideIcon } from "lucide-react";
 import type { SleepQuality, SuccessStep, XNote } from "@/types/db";
 import { cn } from "@/lib/utils";
+import { changeSleepQuality, type SleepSelection } from "@/lib/sleep-state";
 import { MetricSlider } from "@/components/metric-slider";
 import { SuccessButtons } from "@/components/success-buttons";
 import { SLEEP_OPTIONS, SleepPicker } from "@/components/sleep-picker";
@@ -28,6 +29,7 @@ export interface EntryFieldsValue {
   important: boolean;
   /** null = no sleep logged on this entry */
   sleep: SleepQuality | null;
+  nightmares: boolean;
   /** Picked activities; each must be rated before saving (see `firstUnrated`). */
   activities: ActivityDraft[];
   /** Picked people; each must get an NP rating before saving (see `firstUnratedPerson`). */
@@ -46,6 +48,7 @@ export const ENTRY_DEFAULTS: EntryFieldsValue = {
   success: 0,
   important: false,
   sleep: null,
+  nightmares: false,
   activities: [],
   people: [],
   markers: [],
@@ -140,7 +143,7 @@ export function EntryFields({
 }: {
   value: EntryFieldsValue;
   onChange: (patch: Partial<EntryFieldsValue>) => void;
-  sleepLoggedToday?: SleepQuality | null;
+  sleepLoggedToday?: SleepSelection | null;
   /** New Entry: fixed-screen layout with separate optional-field dialogs. */
   fill?: boolean;
 }) {
@@ -219,7 +222,7 @@ export function EntryFields({
       Icon: sleep?.Icon ?? Moon,
       filled: !!sleep,
       iconClass: sleep?.text,
-      badge: sleep ? { kind: "dot", className: sleep.bar } : null,
+      badge: sleep ? { kind: "dot", className: value.nightmares ? "bg-nightmares" : sleep.bar } : null,
     },
     {
       key: "activities",
@@ -249,10 +252,13 @@ export function EntryFields({
   const picker = open === "sleep" ? (
     <SleepPicker
       value={value.sleep}
+      nightmares={value.nightmares}
       onChange={(v) => {
-        onChange({ sleep: v });
-        if (fill) setOpen(null);
+        onChange(changeSleepQuality(v, value.nightmares));
+        // Poor sleep reveals the optional nightmares pill. Other choices still close immediately.
+        if (fill && v !== 1) setOpen(null);
       }}
+      onNightmaresChange={(nightmares) => onChange({ nightmares })}
       loggedToday={sleepLoggedToday}
     />
   ) : open === "activities" ? (

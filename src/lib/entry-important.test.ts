@@ -5,7 +5,7 @@ import { entriesToCsv, entriesToJson, toRecord } from "@/lib/export";
 import { entry } from "@/test/fixtures";
 
 const baseline: EntryFieldsValue = {
-  mood: 6, energy: 6, flow: 6, success: 0, sleep: null,
+  mood: 6, energy: 6, flow: 6, success: 0, sleep: null, nightmares: false,
   important: false, activities: [], people: [], markers: [], note: "",
 };
 
@@ -22,7 +22,7 @@ describe("important entry flag", () => {
     expect(toRecord(marked, names).important).toBe(true);
     expect(toRecord(entry(), names).important).toBe(false);
     expect(JSON.parse(entriesToJson([marked], names))[0].important).toBe(true);
-    expect(entriesToCsv([marked], names)).toContain("success,sleep,important,activities");
-    expect(entriesToCsv([marked], names)).toContain(",neutral,,true,");
+    expect(entriesToCsv([marked], names)).toContain("success,sleep,nightmares,important,activities");
+    expect(entriesToCsv([marked], names)).toContain(",neutral,,false,true,");
   });
 });

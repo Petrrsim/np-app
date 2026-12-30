@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { entrySearchText } from "@/lib/x-notes";
 import type { DecryptedEntry } from "@/types/db";
 import { format } from "date-fns";
-import { ChevronDown, Search, Tag, User, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, MoonStar, Search, Tag, User, X, type LucideIcon } from "lucide-react";
 import { useEntries, useMarkers, usePeople } from "@/hooks/use-entries";
 import { EntryCard } from "@/components/entry-card";
 import { DatePicker } from "@/components/date-picker";
@@ -49,6 +49,7 @@ function HistoryListPage() {
   const [query, setQuery] = useState("");
   const [markerIds, setMarkerIds] = useState<number[]>([]);
   const [importantOnly, setImportantOnly] = useState(false);
+  const [nightmaresOnly, setNightmaresOnly] = useState(false);
   const { data: people } = usePeople();
   const [personIds, setPersonIds] = useState<number[]>([]);
   const search = useDeferredValue(query.trim());
@@ -57,7 +58,7 @@ function HistoryListPage() {
   const toggleFilter = (kind: FilterKind) => setOpenFilter((o) => (o === kind ? null : kind));
   const panelId = useId();
 
-  // Date + word + important filter first; each chip filter's counts are then taken after the *other*
+  // Date + word + flag filters first; each chip filter's counts are then taken after the *other*
   // chip filter, so they show how many logs that chip would leave.
   // Notes folded once (lazily, on first search) so each keystroke is a plain substring scan
   // instead of re-folding the whole history.
@@ -67,14 +68,14 @@ function HistoryListPage() {
     [entries, searching]
   );
 
-  const byDateTextAndImportance = useMemo(() => {
+  const byDateTextAndFlags = useMemo(() => {
     if (!entries) return [];
     const key = selected ? format(selected, "yyyy-MM-dd") : null;
     const q = foldText(search);
     return entries.filter(
-      (e) => (!key || e.entry_date === key) && (!q || (foldedNotes?.get(e.id) ?? "").includes(q)) && (!importantOnly || e.is_important === true)
+      (e) => (!key || e.entry_date === key) && (!q || (foldedNotes?.get(e.id) ?? "").includes(q)) && (!importantOnly || e.is_important === true) && (!nightmaresOnly || e.has_nightmares === true)
     );
-  }, [entries, selected, search, foldedNotes, importantOnly]);
+  }, [entries, selected, search, foldedNotes, importantOnly, nightmaresOnly]);
 
   // A log must carry every picked marker / include every picked person.
   const hasMarkers = (e: DecryptedEntry) => markerIds.every((id) => e.markers?.includes(id));
@@ -82,14 +83,14 @@ function HistoryListPage() {
     personIds.every((id) => e.people?.some((p) => p.person_id === id));
 
   const byMarkers = useMemo(
-    () => (markerIds.length === 0 ? byDateTextAndImportance : byDateTextAndImportance.filter(hasMarkers)),
+    () => (markerIds.length === 0 ? byDateTextAndFlags : byDateTextAndFlags.filter(hasMarkers)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [byDateTextAndImportance, markerIds]
+    [byDateTextAndFlags, markerIds]
   );
   const byPeople = useMemo(
-    () => (personIds.length === 0 ? byDateTextAndImportance : byDateTextAndImportance.filter(hasPeople)),
+    () => (personIds.length === 0 ? byDateTextAndFlags : byDateTextAndFlags.filter(hasPeople)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [byDateTextAndImportance, personIds]
+    [byDateTextAndFlags, personIds]
   );
   const filtered = useMemo(
     () => (personIds.length === 0 ? byMarkers : byMarkers.filter(hasPeople)),
@@ -111,12 +112,13 @@ function HistoryListPage() {
     return counts;
   }, [byMarkers]);
 
-  const filtering = Boolean(search) || markerIds.length > 0 || personIds.length > 0 || importantOnly;
+  const filtering = Boolean(search) || markerIds.length > 0 || personIds.length > 0 || importantOnly || nightmaresOnly;
   const criteria = [
     search && `“${search}”`,
     markerIds.length > 0 && "these markers",
     personIds.length > 0 && "these people",
     importantOnly && "the important flag (!)",
+    nightmaresOnly && "nightmares",
   ].filter(Boolean);
   const emptyMessage = filtering
     ? `No logs match ${criteria.join(" + ")}${selected ? " on this day" : ""}.`
@@ -196,6 +198,19 @@ function HistoryListPage() {
           >
             <span aria-hidden="true">!</span>
           </button>
+          <button
+            type="button"
+            aria-label="Show only nightmare logs"
+            aria-pressed={nightmaresOnly}
+            onClick={() => setNightmaresOnly((value) => !value)}
+            className={cn(
+              "inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nightmares",
+              nightmaresOnly && "border-nightmares/40 bg-nightmares/10 text-nightmares hover:bg-nightmares/15",
+            )}
+          >
+            <MoonStar className="size-3.5" aria-hidden="true" />
+            Nightmares
+          </button>
         </div>
 
         {openFilter === "markers" && markers && markers.length > 0 && (
@@ -238,7 +253,7 @@ function HistoryListPage() {
 
       {/* Keyed by the filters so a new filter starts again from the first chunk. */}
       <EntryList
-        key={`${selected?.getTime() ?? ""}|${search}|${markerIds.join(",")}|${personIds.join(",")}|${importantOnly}`}
+        key={`${selected?.getTime() ?? ""}|${search}|${markerIds.join(",")}|${personIds.join(",")}|${importantOnly}|${nightmaresOnly}`}
         entries={filtered}
         highlight={search}
       />
