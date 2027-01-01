@@ -30,3 +30,36 @@ it("protects the full diary and detects stale writes, wrong owners and tampering
  expect(readArchive(JSON.parse(wrapped),secret)).toEqual(old);
  expect(readArchive(old,secret)).toEqual(old);
 },30000);
+
+it("patches exact revisions, refuses malformed and cross-owner changes, and preserves legacy snapshots",async()=>{
+ const owner="sample",secret=crypto.randomUUID();
+ const data={owner,format:"np-full-v2",created:"legacy metadata",sessions:[],tables:Object.fromEntries(Object.keys(tables).map(t=>[t,[]]))};
+ data.tables.np_entries=[{id:1,user_id:owner,note:"old"},{id:2,user_id:owner,note:"keep"}];
+ let row;
+ const store={read:async(_,n)=>row?.revision>n?row:null,commit:async r=>{
+   if(r.revision!==(row?.revision??0)+1)throw Error("Conflict");
+   row=r;
+ }};
+ await diary(secret,owner,{action:"save",revision:1,data},store);
+ const edit={collection:"np_entries",start:0,remove:1,rows:[{id:1,user_id:owner,note:"updated"}]};
+ const patch={action:"patch",revision:2,patch:{edits:[edit],counters:{np_entries:2}}};
+ for(const invalid of [
+   {...edit,collection:"__proto__"},
+   {...edit,start:-1},
+   {...edit,remove:99},
+   {...edit,rows:[{id:1,user_id:"another owner",note:"no"}]},
+ ]){
+   await expect(diary(secret,owner,{...patch,patch:{...patch.patch,edits:[invalid]}},store)).rejects.toThrow();
+   expect(row.revision).toBe(1);
+ }
+ await expect(diary(secret,owner,{...patch,patch:{...patch.patch,edits:[edit,edit]}},store)).rejects.toThrow();
+ await diary(secret,owner,patch,store);
+ await expect(diary(secret,owner,patch,store)).rejects.toThrow();
+ const result=await diary(secret,owner,{action:"read",revision:0},store);
+ expect(result.data).toEqual({...data,tables:{...data.tables,np_entries:[edit.rows[0],data.tables.np_entries[1]]},counters:{np_entries:2}});
+ expect(result.data.created).toBe("legacy metadata");
+ // Tampering with the previous encrypted snapshot prevents patch writes too.
+ row.body=(row.body[0]==="A"?"B":"A")+row.body.slice(1);
+ await expect(diary(secret,owner,{...patch,revision:3},store)).rejects.toThrow();
+ expect(row.revision).toBe(2);
+});

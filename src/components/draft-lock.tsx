@@ -16,8 +16,10 @@ export function DraftLock({owner,children}:{owner:string;children:React.ReactNod
  useEffect(()=>{
    let stopped=false;
    async function load(){
-     const v=await Vault.connect(owner);
-     const {data,error}=await supabase.functions.invoke("diary",{body:{action:"draft"}});
+     const [v,{data,error}]=await Promise.all([
+       Vault.connect(owner),
+       supabase.functions.invoke("diary",{body:{action:"draft"}}),
+     ]);
      if(error||!data?.result)throw Error();
      const key=await crypto.subtle.importKey("raw",Uint8Array.from(atob(data.result),c=>c.charCodeAt(0)),"AES-GCM",false,["encrypt","decrypt"]);
      if(stopped)return v.close();

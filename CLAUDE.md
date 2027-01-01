@@ -403,6 +403,15 @@ Use `src/lib/vault-sync.ts`, `vault-transport.ts`, `vault-db.ts` and `vault-entr
 Existing `np_*` names in the client adapter are virtual snapshot collections, not SQL relations.
 AuthGate loads the authenticated vault; reads use the in-memory snapshot, writes are serialized and
 committed as a new revision. Focus, reconnect and periodic polling synchronize devices.
+Protocol 2 reduces latency without changing the encrypted on-disk format: `read` optionally returns
+gzip/Base64 snapshot data over HTTPS, and `patch` sends collection splices and counters instead of
+the full history for a normal save. The server decrypts only the exact predecessor revision,
+applies and validates the change, then encrypts and atomically commits the new snapshot. The older
+JSON read/full-save protocol remains supported for backups and older clients; clients negotiate
+patch support on read. Draft-key retrieval runs in parallel with the initial diary read. Background
+network reads do not occupy the write queue; their responses are applied serially only when still
+newer than the locally confirmed revision. Never acknowledge a save until the server confirms the
+revision, and never retry an uncertain/stale save automatically. No persistent diary cache is added.
 Never use Supabase `.from("np_entries")` or any other old SQL table. Never reintroduce plaintext
 diary persistence or send diary details to third-party services. Never expose the server key,
 service-role key, backup passphrase or private suggestion source. Use synthetic data for tests.

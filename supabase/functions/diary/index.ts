@@ -4,7 +4,7 @@ import {diary} from "./storage.mjs";
 const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Cache-Control":"no-store"};
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers});
 Deno.serve(async req=>{
- if(req.method==="OPTIONS")return new Response(null,{headers});
+ if(req.method==="OPTIONS")return new Response(null,{headers:{...headers,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"600"}});
  if(req.method!=="POST")return reply({},405);
  try{
    const token=req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];

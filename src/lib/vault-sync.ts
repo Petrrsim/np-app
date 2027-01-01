@@ -1,4 +1,5 @@
-import {exchange} from "./vault-transport";
+import {readSnapshot,saveSnapshot} from "./vault-transport";
+import {makePatch} from "./vault-patch";
 // Rows retain unknown legacy columns during migration and subsequent edits.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string,any>;
@@ -18,14 +19,15 @@ export class Vault {
  private closed=false;
  private revision:number;
  private snapshot:Snapshot;
- private constructor(data:Snapshot,revision:number){
+ private constructor(data:Snapshot,revision:number,private supportsPatches:boolean){
    this.snapshot=data;
    this.revision=revision;
  }
  static async connect(owner:string){
-   const row=await exchange("read",0);
+   const row=await readSnapshot(0);
    if(!row)throw Error("Diary migration required");
-   return new Vault(check(row.data,owner),row.revision);
+   if(!Number.isSafeInteger(row.revision)||row.revision<1)throw Error("Invalid revision");
+   return new Vault(check(row.data,owner),row.revision,row.patches===true);
  }
  read(){
    if(this.closed)throw Error("Locked");
@@ -44,7 +46,9 @@ export class Vault {
      const result=await edit(draft);
      const revision=this.revision+1;
      this.read();
-     const saved=await exchange("save",revision,check(draft,owner));
+     check(draft,owner);
+     const patch=this.supportsPatches?makePatch(this.snapshot,draft):null;
+     const saved=await saveSnapshot(revision,draft,patch);
      if(saved?.revision!==revision)throw Error("Save unconfirmed");
      this.read();
      this.revision=revision;
@@ -52,17 +56,21 @@ export class Vault {
      return result;
    });
  }
- pull(canApply=()=>true){
+ async pull(canApply=()=>true){
+   // A slow background download must not hold up a user's save. Only applying
+   // the response is serialized, and older responses cannot overwrite a save.
+   const owner=this.read().owner;
+   const requested=this.revision;
+   const row=await readSnapshot(requested);
+   if(!row)return false;
+   if(!Number.isSafeInteger(row.revision)||row.revision<=requested)throw Error("Invalid revision");
    return this.run(async()=>{
-     const owner=this.read().owner;
-     const row=await exchange("read",this.revision);
-     if(!row)return false;
-     if(!Number.isSafeInteger(row.revision)||row.revision<=this.revision)throw Error("Invalid revision");
-
      this.read();
+     if(row.revision<=this.revision)return false;
      if(!canApply())return "deferred";
      this.snapshot=check(row.data,owner);
      this.revision=row.revision;
+     this.supportsPatches=row.patches===true;
      return true;
    });
  }
