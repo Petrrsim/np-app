@@ -40,8 +40,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    clearEntryDraft();
     await supabase.auth.signOut();
-    clearEntryDraft(); // the unsaved note sits in plain text in localStorage
   };
 
   return (

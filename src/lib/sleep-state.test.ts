@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EntryFieldsValue } from "@/components/entry-fields";
-import { loadEntryDraft, saveEntryDraft } from "@/lib/entry-draft";
+import { unlockDraft, lockDraft, clearEntryDraft, loadEntryDraft, saveEntryDraft } from "@/lib/entry-draft";
 import { entriesToCsv, entriesToJson, recordsToCsv, toRecord } from "@/lib/export";
 import { changeSleepQuality } from "@/lib/sleep-state";
 import { entry } from "@/test/fixtures";
@@ -23,23 +23,38 @@ describe("nightmare sleep detail", () => {
     }
   });
 
-  it("restores unsaved nightmares and defaults legacy drafts to unflagged", () => {
+  it("restores unsaved nightmares and defaults legacy drafts to unflagged", async () => {
     const data = new Map<string, string>();
-    vi.stubGlobal("window", { localStorage: {
+    vi.stubGlobal("localStorage", {
+      removeItem:(key:string)=>data.delete(key),
       getItem: (key: string) => data.get(key) ?? null,
       setItem: (key: string, value: string) => data.set(key, value),
-    } });
-    saveEntryDraft({ ...baseline, sleep: 1, nightmares: true });
+    });
+    const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+    await unlockDraft("test",key);
+    await saveEntryDraft({ ...baseline, sleep: 1, nightmares: true });
     expect(loadEntryDraft()?.fields).toMatchObject({ sleep: 1, nightmares: true });
 
-    const old = JSON.parse(data.get("np.entry-draft")!);
+    expect(data.get("np.entry-draft.test")).not.toContain("nightmares");
+    lockDraft();
+    expect(loadEntryDraft()).toBeNull();
+    await unlockDraft("test",key);
+    expect(loadEntryDraft()?.fields.nightmares).toBe(true);
+    const old=JSON.parse(JSON.stringify(loadEntryDraft()));
+    clearEntryDraft();
     delete old.fields.nightmares;
+    clearEntryDraft();
     data.set("np.entry-draft", JSON.stringify(old));
+    await unlockDraft("test",key);
+    expect(data.has("np.entry-draft")).toBe(false);
     expect(loadEntryDraft()?.fields).toMatchObject({ sleep: 1, nightmares: false });
 
     old.fields.nightmares = true;
     old.fields.sleep = 3;
+    clearEntryDraft();
     data.set("np.entry-draft", JSON.stringify(old));
+    await unlockDraft("test",key);
+    expect(data.has("np.entry-draft")).toBe(false);
     expect(loadEntryDraft()?.fields).toMatchObject({ sleep: 3, nightmares: false });
   });
 

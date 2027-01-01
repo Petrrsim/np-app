@@ -43,3 +43,18 @@ export function verifyKey(key, check) {
     return false;
   }
 }
+
+export function readArchive(file,password){
+ if(file.format==="np-diary-backup")return file;
+ if(file.format!=="np-archive-v2")throw Error("Unknown backup");
+ const data=JSON.parse(decrypt(deriveKey(password,file.kdf),file.body));
+ if(data.format!=="np-diary-backup")throw Error("Invalid archive");
+ return data;
+}
+export function archive(data,password){
+ const kdf=newKdf();
+ const raw=JSON.stringify(data);
+ const file={format:"np-archive-v2",kdf,body:encrypt(deriveKey(password,kdf),raw)};
+ if(JSON.stringify(readArchive(file,password))!==raw)throw Error("Backup verification failed");
+ return JSON.stringify(file);
+}

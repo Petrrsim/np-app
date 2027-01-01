@@ -39,7 +39,7 @@ export interface Person {
   hidden: boolean;
   /** Manual order (People page "Arrange"); null = not placed yet, sorts last. */
   position: number | null;
-  /** Free-text "about this person" note from the People page (plain text, RLS-protected); "" = none. */
+  /** Free-text "about this person" note from the People page (inside the vault); "" = none. */
   note: string;
   /** When `note` was last saved (ISO timestamp); null = never written. */
   note_updated_at: string | null;
@@ -130,7 +130,7 @@ export interface XNote {
   text: string;
 }
 
-/** What `decrypt-entries` returns, with client-side decoding of structured notes. */
+/** Diary entry with structured notes decoded on the device. */
 export interface DecryptedEntry extends NpEntry {
   comment: string;
   /** Extracted client-side from the encrypted note; omitted by legacy readers/fixtures. */
@@ -149,17 +149,11 @@ export interface SaveEntryPayload {
   flow: number;
   success: SuccessStep;
   note: string;
-  /** Not sent to save-entry — written via a direct table update after the insert. */
   sleep: SleepQuality | null;
-  /** Not sent to the legacy edge functions. */
   nightmares: boolean;
-  /** Not sent to save-entry — saved with other non-sensitive columns. */
   important: boolean;
-  /** Not sent to save-entry — inserted into np_entry_activities after the insert. */
   activities: EntryActivity[];
-  /** Not sent to save-entry — inserted into np_entry_people after the insert. */
   people: EntryPerson[];
-  /** Not sent to save-entry — marker ids inserted into np_entry_markers after the insert. */
   markers: number[];
   /** formatted yyyy-MM-dd */
   entry_date: string;
@@ -172,14 +166,13 @@ export interface UpdateEntryPayload {
   flow: number;
   success: SuccessStep;
   sleep: SleepQuality | null;
-  /** Not sent to the legacy edge functions. */
   nightmares: boolean;
   important: boolean;
-  /** Replaces the entry's activities (direct table writes). */
+  /** Replaces the entry's activities. */
   activities: EntryActivity[];
-  /** Replaces the entry's people (direct table writes). */
+  /** Replaces the entry's people. */
   people: EntryPerson[];
-  /** Replaces the entry's marker ids (direct table writes). */
+  /** Replaces the entry's marker ids. */
   markers: number[];
   note: string;
 }

@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { readableRecord, recordsToCsv } from "../src/lib/export.ts";
-import { decrypt, deriveKey, verifyKey } from "./backup-crypto.mjs";
+import { readArchive,decrypt, deriveKey, verifyKey } from "./backup-crypto.mjs";
 
 const input = process.argv[2];
 if (!input) {
@@ -13,7 +13,7 @@ if (!input) {
   process.exit(1);
 }
 
-const backup = JSON.parse(readFileSync(input, "utf8"));
+const file = JSON.parse(readFileSync(input, "utf8"));
 let passphrase = process.env.BACKUP_PASSPHRASE;
 if (!passphrase) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -21,6 +21,7 @@ if (!passphrase) {
   rl.close();
 }
 
+const backup=readArchive(file,passphrase);
 const key = deriveKey(passphrase, backup.kdf);
 if (!verifyKey(key, backup.check)) {
   console.error("Wrong passphrase.");

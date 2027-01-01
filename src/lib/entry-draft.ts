@@ -2,12 +2,25 @@ import type { EntryFieldsValue } from "@/components/entry-fields";
 import { isXNote } from "@/lib/x-notes";
 import { changeSleepQuality } from "@/lib/sleep-state";
 
-/**
- * The unsaved New Entry form, kept in localStorage so a reload (or iOS discarding the tab)
- * doesn't lose a half-written note. It holds the note in plain text on this device until the
- * log is saved, discarded or the user signs out (`clearEntryDraft` in auth-context).
- */
-const KEY = "np.entry-draft";
+import { seal, openBox } from "./vault";
+import { toast } from "sonner";
+const KEY="np.entry-draft";
+let active:{owner:string;key:CryptoKey;raw:string|null}|undefined;
+let generation=0;
+export function lockDraft(){active=undefined;}
+export async function unlockDraft(owner:string,key:CryptoKey){
+  const name=KEY+"."+owner;
+  const stored=localStorage.getItem(name);
+  const old=localStorage.getItem(KEY);
+  if(stored && old) throw Error("Conflicting drafts");
+  const raw=stored ? await openBox(key,name,JSON.parse(stored)) : old;
+  if(old){
+    const box=await seal(key,name,old);
+    localStorage.setItem(name,JSON.stringify(box));
+    localStorage.removeItem(KEY);
+  }
+  active={owner,key,raw};
+}
 
 export interface EntryDraft {
   /** ISO time of the last change. */
@@ -56,7 +69,7 @@ function isFields(v: unknown): v is EntryFieldsValue {
 
 export function loadEntryDraft(): EntryDraft | null {
   try {
-    const raw = window.localStorage.getItem(KEY);
+    const raw = active?.raw;
     if (!raw) return null;
     const d = JSON.parse(raw) as Partial<EntryDraft>;
     return typeof d.savedAt === "string" && isFields(d.fields) ? { savedAt: d.savedAt, fields: { ...d.fields, important: d.fields.important ?? false, ...changeSleepQuality(d.fields.sleep, d.fields.nightmares) } } : null;
@@ -65,18 +78,20 @@ export function loadEntryDraft(): EntryDraft | null {
   }
 }
 
-export function saveEntryDraft(fields: EntryFieldsValue) {
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify({ savedAt: new Date().toISOString(), fields }));
-  } catch {
-    // storage unavailable — the draft just isn't kept
-  }
+export function saveEntryDraft(fields:EntryFieldsValue){
+  if(!active)return;
+  const version=++generation;
+  const name=KEY+"."+active.owner;
+  const raw=JSON.stringify({savedAt:new Date().toISOString(),fields});
+  active.raw=raw;
+  return seal(active.key,name,raw).then(box=>{
+    if(version===generation)localStorage.setItem(name,JSON.stringify(box));
+  }).catch(()=>toast.error("Draft could not be saved on this device."));
 }
-
-export function clearEntryDraft() {
-  try {
-    window.localStorage.removeItem(KEY);
-  } catch {
-    // ignore
-  }
+export function clearEntryDraft(){
+  if(!active)return;
+  generation++;
+  active.raw=null;
+  try{localStorage.removeItem(KEY+"."+active.owner);}
+  catch{toast.error("Could not clear local draft.");}
 }

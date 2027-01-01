@@ -5,7 +5,6 @@ import { ArrowRight, Minus, Plus, Scan, X } from "lucide-react";
 import type { LinkTone } from "@/types/db";
 import type { PeopleModel } from "@/hooks/use-people";
 import { cn } from "@/lib/utils";
-import { useStoredState } from "@/hooks/use-stored-state";
 import {
   TONES,
   TONE_PULL,
@@ -165,7 +164,7 @@ const TOP_LABEL_GAP = 8;
 export function PeopleWeb({ model, onOpen }: { model: PeopleModel; onOpen: (id: number) => void }) {
   const { tree } = model;
   // Group filter: show one group (with its subgroups) on its own — a big web gets long.
-  const [storedFilter, setFilter] = useStoredState<number | null>("np.people.web-group", null);
+  const [storedFilter, setFilter] = useState<number | null>(null);
   const filter = storedFilter !== null && tree.group(storedFilter) ? storedFilter : null;
   const { people, links, shownGroups } = useMemo(() => {
     if (filter === null)

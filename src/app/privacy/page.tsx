@@ -24,7 +24,7 @@ export default function PrivacyPage() {
             <h2 className="font-semibold">What is stored</h2>
             <p>
               Diary logs (mood, energy, flow, success, sleep, activities, people, markers and notes) are
-              stored in the app&apos;s own database. Notes are encrypted at rest.
+              stored in the app&apos;s own database. The server encrypts saved diary content at rest.
             </p>
           </section>
           <section className="flex flex-col gap-1">
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
             <p>
               The app&apos;s scheduled backup uses Google&apos;s <code>drive.file</code> permission: it can
               only create and update the backup files it made itself, in the owner&apos;s own Google
-              Drive. It cannot see, read or change any other file. Notes in the backup are encrypted
+              Drive. It cannot see, read or change any other file. New backup files are encrypted
               with a passphrase only the owner knows.
             </p>
           </section>

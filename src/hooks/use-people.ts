@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { xHistoryByPerson, type XHistoryItem } from "@/lib/x-notes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { local, transaction } from "@/lib/vault-db";
 import {
   buildGroupTree,
   displayOrder,
@@ -16,7 +16,7 @@ import type { LinkTone, Person, PersonGroup, PersonLink } from "@/types/db";
 
 /**
  * People-page data: groups (`np_person_groups` + members), connections (`np_person_links`)
- * and person notes. All non-sensitive, direct RLS-scoped table access. Renaming, hiding,
+ * and person notes. Decrypted in memory. Renaming, hiding,
  * reordering and deleting people/groups go through the generic hooks in use-lists.ts.
  */
 
@@ -25,11 +25,11 @@ export function usePersonGroups() {
   return useQuery({
     queryKey: GROUPS_KEY,
     queryFn: async (): Promise<PersonGroup[]> => {
-      const { data, error } = await supabase
+      const { data, error } = await local
         .from("np_person_groups")
         .select("id, name, color, position, parent_id, np_person_group_members(person_id)")
         .order("position", { nullsFirst: false })
-        .order("id");
+        .order("id").run();
       if (error) throw error;
       return (data ?? []).map(({ np_person_group_members: rows, ...g }) => ({
         ...g,
@@ -44,10 +44,10 @@ export function usePersonLinks() {
   return useQuery({
     queryKey: LINKS_KEY,
     queryFn: async (): Promise<PersonLink[]> => {
-      const { data, error } = await supabase
+      const { data, error } = await local
         .from("np_person_links")
         .select("id, person_a, person_b, tone, label, updated_at")
-        .order("id");
+        .order("id").run();
       if (error) throw error;
       return (data ?? []) as PersonLink[];
     },
@@ -68,10 +68,10 @@ export function useCreatePerson() {
       note?: string;
       groupIds?: number[];
       romantic?: boolean;
-    }): Promise<Person> => {
+    }): Promise<Person> => transaction(async (local) => {
       const trimmed = name.trim();
       const text = note.trim();
-      const { data, error } = await supabase
+      const { data, error } = await local
         .from("np_people")
         .insert({ name: trimmed, note: text, note_updated_at: text ? new Date().toISOString() : null, romantic })
         .select(PERSON_COLUMNS)
@@ -82,13 +82,13 @@ export function useCreatePerson() {
         throw error;
       }
       if (groupIds.length > 0) {
-        const { error: memberError } = await supabase
+        const { error: memberError } = await local
           .from("np_person_group_members")
-          .insert(groupIds.map((group_id) => ({ group_id, person_id: data.id })));
+          .insert(groupIds.map((group_id) => ({ group_id, person_id: data.id }))).run();
         if (memberError) throw new Error(`${trimmed} was added, but the groups failed: ${memberError.message}`);
       }
       return data;
-    },
+    }),
     onSuccess: async (person) => {
       // New Entry can select the saved id and show its name immediately, without a refetch.
       await qc.cancelQueries({ queryKey: PEOPLE_KEY });
@@ -113,10 +113,10 @@ export function useSavePersonNote() {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: "person-note" },
-    mutationFn: async ({ id, note, at }: { id: number; note: string; at: string }) => {
-      const { error } = await supabase.from("np_people").update({ note, note_updated_at: at }).eq("id", id);
+    mutationFn: async ({ id, note, at }: { id: number; note: string; at: string }) => transaction(async (local) => {
+      const { error } = await local.from("np_people").update({ note, note_updated_at: at }).eq("id", id).run();
       if (error) throw error;
-    },
+    }),
     onMutate: ({ id, note, at }) => {
       qc.setQueryData<Person[]>(PEOPLE_KEY, (old) =>
         old?.map((p) => (p.id === id ? { ...p, note, note_updated_at: at } : p)),
@@ -131,10 +131,10 @@ export function useSaveVibe() {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: "person-vibe" },
-    mutationFn: async ({ id, vibe }: { id: number; vibe: LinkTone | null }) => {
-      const { error } = await supabase.from("np_people").update({ vibe }).eq("id", id);
+    mutationFn: async ({ id, vibe }: { id: number; vibe: LinkTone | null }) => transaction(async (local) => {
+      const { error } = await local.from("np_people").update({ vibe }).eq("id", id).run();
       if (error) throw error;
-    },
+    }),
     onMutate: ({ id, vibe }) => {
       qc.setQueryData<Person[]>(PEOPLE_KEY, (old) => old?.map((p) => (p.id === id ? { ...p, vibe } : p)));
     },
@@ -147,10 +147,10 @@ export function useSaveRomantic() {
   const qc = useQueryClient();
   return useMutation({
     scope: { id: "person-romantic" },
-    mutationFn: async ({ id, romantic }: { id: number; romantic: boolean }) => {
-      const { error } = await supabase.from("np_people").update({ romantic }).eq("id", id);
+    mutationFn: async ({ id, romantic }: { id: number; romantic: boolean }) => transaction(async (local) => {
+      const { error } = await local.from("np_people").update({ romantic }).eq("id", id).run();
       if (error) throw error;
-    },
+    }),
     onMutate: ({ id, romantic }) => {
       qc.setQueryData<Person[]>(PEOPLE_KEY, (old) => old?.map((p) => (p.id === id ? { ...p, romantic } : p)));
     },
@@ -171,9 +171,9 @@ export function useCreateGroup() {
       color: string;
       memberIds: number[];
       parentId?: number | null;
-    }) => {
+    }) => transaction(async (local) => {
       const trimmed = name.trim();
-      const { data, error } = await supabase
+      const { data, error } = await local
         .from("np_person_groups")
         .insert({ name: trimmed, color, parent_id: parentId })
         .select("id")
@@ -183,13 +183,13 @@ export function useCreateGroup() {
         throw error;
       }
       if (memberIds.length > 0) {
-        const { error: memberError } = await supabase
+        const { error: memberError } = await local
           .from("np_person_group_members")
-          .insert(memberIds.map((person_id) => ({ group_id: data.id, person_id })));
+          .insert(memberIds.map((person_id) => ({ group_id: data.id, person_id }))).run();
         if (memberError) throw new Error(`Group created, but adding people failed: ${memberError.message}`);
       }
       return data.id as number;
-    },
+    }),
     onSettled: () => qc.invalidateQueries({ queryKey: GROUPS_KEY }),
   });
 }
@@ -208,18 +208,18 @@ export function useUpdateGroup() {
       name?: string;
       color?: string;
       parentId?: number | null;
-    }) => {
+    }) => transaction(async (local) => {
       const patch: Record<string, unknown> = {};
       if (name !== undefined) patch.name = name.trim();
       if (color !== undefined) patch.color = color;
       if (parentId !== undefined) patch.parent_id = parentId;
-      const { error } = await supabase.from("np_person_groups").update(patch).eq("id", id);
+      const { error } = await local.from("np_person_groups").update(patch).eq("id", id).run();
       if (error) {
         if (error.code === "23505") throw new Error(`Group "${name?.trim()}" already exists`);
         if (error.code === "23514") throw new Error("A group can't go inside one of its own subgroups");
         throw error;
       }
-    },
+    }),
     onSettled: () => qc.invalidateQueries({ queryKey: GROUPS_KEY }),
   });
 }
@@ -231,15 +231,15 @@ export function useUpdateGroup() {
 export function useDeleteGroup() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, parentId }: { id: number; parentId: number | null }) => {
-      const { error: moveError } = await supabase
+    mutationFn: async ({ id, parentId }: { id: number; parentId: number | null }) => transaction(async (local) => {
+      const { error: moveError } = await local
         .from("np_person_groups")
         .update({ parent_id: parentId })
-        .eq("parent_id", id);
+        .eq("parent_id", id).run();
       if (moveError) throw moveError;
-      const { error } = await supabase.from("np_person_groups").delete().eq("id", id);
+      const { error } = await local.from("np_person_groups").delete().eq("id", id).run();
       if (error) throw error;
-    },
+    }),
     onSettled: () => qc.invalidateQueries({ queryKey: GROUPS_KEY }),
   });
 }
@@ -255,27 +255,27 @@ export interface MembershipChange {
 export function useSetMemberships() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (changes: MembershipChange[]) => {
+    mutationFn: async (changes: MembershipChange[]) => transaction(async (local) => {
       const add = changes.filter((c) => c.member).map((c) => ({ group_id: c.groupId, person_id: c.personId }));
       const remove = changes.filter((c) => !c.member);
       if (add.length > 0) {
-        const { error } = await supabase
+        const { error } = await local
           .from("np_person_group_members")
-          .upsert(add, { onConflict: "group_id,person_id", ignoreDuplicates: true });
+          .upsert(add, { onConflict: "group_id,person_id", ignoreDuplicates: true }).run();
         if (error) throw error;
       }
       // Grouped by group so it's one delete per group.
       const byGroup = new Map<number, number[]>();
       for (const c of remove) byGroup.set(c.groupId, [...(byGroup.get(c.groupId) ?? []), c.personId]);
       for (const [groupId, personIds] of byGroup) {
-        const { error } = await supabase
+        const { error } = await local
           .from("np_person_group_members")
           .delete()
           .eq("group_id", groupId)
-          .in("person_id", personIds);
+          .in("person_id", personIds).run();
         if (error) throw error;
       }
-    },
+    }),
     onMutate: async (changes) => {
       await qc.cancelQueries({ queryKey: GROUPS_KEY });
       qc.setQueryData<PersonGroup[]>(GROUPS_KEY, (old) =>
@@ -301,16 +301,16 @@ export function useSetMemberships() {
 export function useSaveLink() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ a, b, tone, label }: { a: number; b: number; tone: LinkTone; label: string }) => {
+    mutationFn: async ({ a, b, tone, label }: { a: number; b: number; tone: LinkTone; label: string }) => transaction(async (local) => {
       const [person_a, person_b] = orderPair(a, b);
-      const { error } = await supabase
+      const { error } = await local
         .from("np_person_links")
         .upsert(
           { person_a, person_b, tone, label: label.trim(), updated_at: new Date().toISOString() },
           { onConflict: "person_a,person_b" },
-        );
+        ).run();
       if (error) throw error;
-    },
+    }),
     onSettled: () => qc.invalidateQueries({ queryKey: LINKS_KEY }),
   });
 }
@@ -318,10 +318,10 @@ export function useSaveLink() {
 export function useDeleteLink() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { error } = await supabase.from("np_person_links").delete().eq("id", id);
+    mutationFn: async (id: number) => transaction(async (local) => {
+      const { error } = await local.from("np_person_links").delete().eq("id", id).run();
       if (error) throw error;
-    },
+    }),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: LINKS_KEY });
       qc.setQueryData<PersonLink[]>(LINKS_KEY, (old) => old?.filter((l) => l.id !== id));

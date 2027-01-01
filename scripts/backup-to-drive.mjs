@@ -1,21 +1,21 @@
 // Scheduled backup: signs in as the diary user, loads the full decrypted history (same path as the
 // app's useEntries), and merges it into ONE cumulative file on Google Drive: "np-diary-backup.json".
-// Notes are re-encrypted with the backup passphrase (see backup-crypto.mjs); metrics/tags stay readable.
+// Notes are re-encrypted with the backup passphrase (see backup-crypto.mjs); the whole file is then encrypted.
 // Logs are never dropped: new logs are added, edited logs updated, and logs deleted in the app stay
 // in the file marked `removed_from_app`. Drive's own revision history keeps earlier versions of the file.
 // Read it with: node scripts/decrypt-backup.mjs np-diary-backup.json
 //
-// Run by .github/workflows/backup.yml (nightly). Locally: node --env-file=.env.backup scripts/backup-to-drive.mjs
+// Also creates a fully encrypted V2 snapshot. Locally: node --env-file=.env.backup scripts/backup-to-drive.mjs
 // Env: NP_EMAIL, NP_PASSWORD, SUPABASE_URL, SUPABASE_ANON_KEY, BACKUP_PASSPHRASE,
 //      GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN  (refresh token: scripts/google-auth.mjs)
 // Optional: DRIVE_FOLDER (default "NP Diary backups").
 import { toRecord } from "../src/lib/export.ts";
-import { decrypt, deriveKey, encrypt, makeCheck, newKdf, verifyKey } from "./backup-crypto.mjs";
-import { connect, env, loadHistory } from "./np-history.mjs";
+import { readArchive,archive,decrypt, deriveKey, encrypt, makeCheck, newKdf, verifyKey } from "./backup-crypto.mjs";
+import { connect, env } from "./np-history.mjs";
 
 const FOLDER = env("DRIVE_FOLDER", "NP Diary backups");
 const FILE = "np-diary-backup.json";
-const PASSPHRASE = env("BACKUP_PASSPHRASE");
+let PASSPHRASE;
 
 // ---------- Google Drive (drive.file scope: only sees files this script created) ----------
 
@@ -77,11 +77,11 @@ async function findFile(folderId) {
   const [file] = await listFiles(`name = '${q(FILE)}' and '${folderId}' in parents and trashed = false`);
   if (!file) return null;
   const res = await drive(`/drive/v3/files/${file.id}?alt=media`);
-  return { id: file.id, backup: JSON.parse(await res.text()) };
+  return { id: file.id, backup: readArchive(JSON.parse(await res.text()),PASSPHRASE) };
 }
 
 /** Resumable upload (the file is several MB — over the 5 MB multipart limit). Updates in place if `fileId`. */
-async function upload(folderId, fileId, content) {
+async function upload(folderId, fileId, content, filename = FILE) {
   const mimeType = "application/json";
   const start = await drive(
     fileId
@@ -90,7 +90,7 @@ async function upload(folderId, fileId, content) {
     {
       method: fileId ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": mimeType },
-      body: JSON.stringify(fileId ? {} : { name: FILE, parents: [folderId], mimeType }),
+      body: JSON.stringify(fileId ? {} : { name: filename, parents: [folderId], mimeType }),
     },
   );
   const res = await fetch(start.headers.get("location"), {
@@ -151,17 +151,30 @@ function merge(previous, entries, names, today) {
 
 // ---------- main ----------
 
-const { entries, names } = await loadHistory(await connect());
-const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" }).format(new Date());
+import {current,history} from "./diary-store.mjs";
+import {pack} from "./snapshot.mjs";
+{
+  PASSPHRASE=env("BACKUP_PASSPHRASE");
+  const client = await connect();
+  const {data:snapshot}=await current(client);
+  const {entries,names}=history(snapshot);
+  snapshot.created=new Date().toISOString();
 
-accessToken = await googleToken();
-const folderId = await ensureFolder();
-const existing = await findFile(folderId);
-const { backup, added, updated, removed } = merge(existing?.backup, entries, names, today);
-const content = JSON.stringify(backup, null, 2);
-await upload(folderId, existing?.id, content);
+  const sealed=pack(snapshot,PASSPHRASE);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Prague" }).format(new Date());
 
-console.log(
-  `${existing ? "Updated" : "Created"} ${FOLDER}/${FILE}: ${backup.logs.length} logs ` +
-    `(+${added} new, ${updated} edited, ${removed} newly removed from app), ${(Buffer.byteLength(content) / 1e6).toFixed(1)} MB.`,
-);
+  accessToken = await googleToken();
+  const folderId = await ensureFolder();
+  const existing = await findFile(folderId);
+  const { backup, added, updated, removed } = merge(existing?.backup, entries, names, today);
+  const content = archive(backup,PASSPHRASE);
+  await upload(folderId, existing?.id, content);
+
+  console.log(
+    `${existing ? "Updated" : "Created"} ${FOLDER}/${FILE}: ${backup.logs.length} logs ` +
+      `(+${added} new, ${updated} edited, ${removed} newly removed from app), ${(Buffer.byteLength(content) / 1e6).toFixed(1)} MB.`,
+  );
+
+  await upload(folderId, null, sealed, "np-v2-" + snapshot.created.replaceAll(":", "-") + ".json");
+  console.log("Encrypted V2 snapshot uploaded.");
+}

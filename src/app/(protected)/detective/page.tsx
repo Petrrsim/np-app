@@ -15,6 +15,7 @@ import { Card } from "@/components/ui/card";
 import { AlertDialog, AlertDialogTrigger, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {vault} from "@/lib/vault-sync";
 import { supabase } from "@/lib/supabase";
 import { cn, errorMessage } from "@/lib/utils";
 import { downloadFile } from "@/lib/export";
@@ -43,22 +44,44 @@ const fresh = (): NewDraft => ({ id:crypto.randomUUID(),anchor:localDate(),emoti
 function stamp(s:string) { return format(parseISO(s),"d MMM yyyy, HH:mm"); }
 function isComplete(a:Answers) { return [...(a.letter??"").trim()].length===1 && !!a.dayOfWeek && !!a.number && !!a.otherNumber && !!a.month; }
 function useTabDraft<T>(key:string,init:()=>T) {
-  const [value,setValue]=useState<T>(()=>{try{const raw=sessionStorage.getItem(key);return raw?JSON.parse(raw) as T:init()}catch{return init()}});
-  function set(next:T){setValue(next);try{sessionStorage.setItem(key,JSON.stringify(next));}catch{/* tab storage may be blocked */}}
-  function reset(){const next=init();setValue(next);try{sessionStorage.removeItem(key)}catch{/* unavailable */}}
-  return {value,set,reset};
+  const [value,set]=useState<T>(init);
+  return {value,set,reset:()=>set(init())};
 }
 async function request<T>(body:Record<string,unknown>):Promise<T> {
-  const {data,error}=await supabase.functions.invoke("remoof-session",{body});
-  if(error){
-    const context=(error as {context?:Response}).context;
-    if(context && typeof context.json==="function"){
-      const details=await context.json().catch(()=>null);
-      if(details?.error)throw new Error(details.error);
-    }
-    throw new Error("Could not connect to Detective. Please try again.");
+  const client=vault();
+  if(body.action==="list")return {sessions:client.read().sessions.map(d=>d.session)} as T;
+  if(body.action==="get"){
+    const d=client.read().sessions.find(d=>d.session.id===body.id);
+    if(!d)throw Error("Session no longer available");
+    return d as T;
   }
-  return data as T;
+  let dates:Period[]=[];
+  if(body.action==="create"){
+    const {data,error}=await supabase.functions.invoke("np-suggest",{body:{anchor:body.anchor,answers:body.answers}});
+    if(error||!Array.isArray(data?.dates))throw Error("Could not request suggestions. Please retry.");
+    dates=data.dates;
+  }
+  return client.write(data=>{
+    const now=new Date().toISOString();
+    if(body.action==="delete"){
+      data.sessions=data.sessions.filter(d=>d.session.id!==body.id);
+      return {ok:true} as T;
+    }
+    if(body.action==="create"){
+      const {id,anchor,before,emotions,recentEntryIds}=body;
+      const session={id,anchor,before,emotions,recentEntryIds,dates,created_at:now,updated_at:now,algorithm_version:"private"};
+      const existing=data.sessions.find(d=>d.session.id===id);
+      if(existing)return {session:existing.session} as T;
+      data.sessions.unshift({session,events:[]});
+      return {session} as T;
+    }
+    const detail=data.sessions.find(d=>d.session.id===body.sessionId);
+    if(!detail||body.action!=="append")throw Error("Session no longer available");
+    const event=detail.events.find((e:SavedEvent)=>e.id===body.id)??{...body.event as object,id:body.id,created_at:now};
+    if(!detail.events.includes(event))detail.events.push(event);
+    detail.session.updated_at=now;
+    return {event} as T;
+  });
 }
 function RatingsFields({value,onChange}:{value:Ratings;onChange:(r:Ratings)=>void}) {
   return <div className="grid grid-cols-2 gap-3">
@@ -207,7 +230,7 @@ function Detective({owner}:{owner:string}) {
           </form>
         </Card>
       </>}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Unfinished drafts stay in this browser tab until saved.</span><Button variant="ghost" size="sm" disabled={busy} onClick={()=>{draft.reset();setError("");setMode("home")}}>Discard draft</Button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Save before leaving this screen.</span><Button variant="ghost" size="sm" disabled={busy} onClick={()=>{draft.reset();setError("");setMode("home")}}>Discard draft</Button></div>
     </>}
     {mode==="session"&&<>
       {detail.isPending&&<Card className="p-6 text-sm text-muted-foreground"><Loader2 className="mr-2 inline size-4 animate-spin"/> Loading session…</Card>}

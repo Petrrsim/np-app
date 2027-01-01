@@ -12,18 +12,13 @@
 //                        on purpose; skipped by default)
 // Env: NP_EMAIL, NP_PASSWORD, SUPABASE_URL, SUPABASE_ANON_KEY; BACKUP_PASSPHRASE (asked if unset).
 //
-// What it does per missing log: save-entry (so the note is encrypted by the app's own function),
-// then a direct update that sets metrics, success, sleep and the original created_at, then the
-// activity / people / marker rows. Logs get NEW ids. Activities, people and markers the app no
-// longer has are created hidden (unhide them in Settings). Existing logs are never changed — a log
-// edited since the backup is reported and left alone. Safe to re-run: logs already restored are
-// recognised by date, exact time, metrics and note. A log that fails halfway is deleted again.
-// Afterwards it reloads the app's history and checks every restored log against the backup.
+// Restores missing entries together in one revision, preserving existing records.
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { toRecord } from "../src/lib/export.ts";
-import { decrypt, deriveKey, verifyKey } from "./backup-crypto.mjs";
-import { connect, edgeError, loadHistory } from "./np-history.mjs";
+import { readArchive,decrypt, deriveKey, verifyKey } from "./backup-crypto.mjs";
+import {current,history,exchange} from "./diary-store.mjs";
+import { connect } from "./np-history.mjs";
 import { activityKeyFor, content, planRestore, resolveLists, restoreRows } from "./restore-plan.mjs";
 
 // ---------- args ----------
@@ -45,14 +40,14 @@ if (!input || !(LIMIT > 0)) {
 
 // ---------- backup ----------
 
-const backup = JSON.parse(readFileSync(input, "utf8"));
-if (backup.format !== "np-diary-backup") throw new Error(`${input} is not an np-diary-backup file`);
+const file = JSON.parse(readFileSync(input, "utf8"));
 let passphrase = process.env.BACKUP_PASSPHRASE;
 if (!passphrase) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   passphrase = await rl.question("Backup passphrase: ");
   rl.close();
 }
+const backup=readArchive(file,passphrase);
 const key = deriveKey(passphrase, backup.kdf);
 if (!verifyKey(key, backup.check)) {
   console.error("Wrong passphrase.");
@@ -66,8 +61,10 @@ const backupLogs = backup.logs.map(({ note_encrypted, ...r }) => ({
 // ---------- compare ----------
 
 const supabase = await connect();
+let row;
 const load = async () => {
-  const { entries, names, lists } = await loadHistory(supabase, { allowEmpty: true });
+  row=await current(supabase);
+  const { entries, names, lists } = history(row.data);
   return { records: entries.map((e) => toRecord(e, names)), lists };
 };
 const before = await load();
@@ -101,81 +98,32 @@ if (!APPLY) {
 
 // ---------- apply ----------
 
-async function createListItems() {
-  const keys = before.lists.activities.map((a) => a.key);
-  for (const label of toCreate.activities) {
-    const key = activityKeyFor(label, keys);
-    keys.push(key);
-    const { error } = await supabase.from("np_activities").insert({ key, label, icon: "activity", hidden: true });
-    if (error) throw new Error(`Create activity "${label}": ${error.message}`);
-    maps.activity.set(label.toLowerCase(), key);
-  }
-  for (const [table, list, map] of [
-    ["np_people", toCreate.people, maps.person],
-    ["np_markers", toCreate.markers, maps.marker],
-  ]) {
-    for (const name of list) {
-      const { data, error } = await supabase.from(table).insert({ name, hidden: true }).select("id").single();
-      if (error) throw new Error(`Create ${table} "${name}": ${error.message}`);
-      map.set(name.toLowerCase(), data.id);
-    }
-  }
+const d=row.data,t=d.tables;
+function add(table,fields){
+ const counters=d.counters??={};
+ const id=counters[table]=(counters[table]??t[table].reduce((n,r)=>Math.max(n,r.id),0))+1;
+ t[table].push({...fields,id,user_id:d.owner});
+ return id;
 }
-
-async function newEntryId(res, date) {
-  if (res?.id) return res.id;
-  // Same fallback as the app: the newest row for that date is the one save-entry just wrote.
-  const { data, error } = await supabase
-    .from("np_entries")
-    .select("id")
-    .eq("entry_date", date)
-    .order("created_at", { ascending: false })
-    .order("id", { ascending: false })
-    .limit(1)
-    .single();
-  if (error) throw new Error(`Find the new log for ${date}: ${error.message}`);
-  return data.id;
+const keys=t.np_activities.map(a=>a.key);
+for(const label of toCreate.activities){
+ const key=activityKeyFor(label,keys);
+ keys.push(key);
+ add("np_activities",{key,label,icon:"activity",hidden:true,position:null});
+ maps.activity.set(label.toLowerCase(),key);
 }
-
-async function insertRows(table, rows) {
-  if (rows.length === 0) return;
-  const { error } = await supabase.from(table).insert(rows);
-  if (error) throw new Error(`${table}: ${error.message}`);
+for(const [table,list,map] of [["np_people",toCreate.people,maps.person],["np_markers",toCreate.markers,maps.marker]]){
+ for(const name of list)map.set(name.toLowerCase(),add(table,{name,hidden:true,position:null,note:"",romantic:false,vibe:null,note_updated_at:null}));
 }
-
-async function restoreLog(log) {
-  const rows = restoreRows(log, maps);
-  const { data, error } = await supabase.functions.invoke("save-entry", { body: rows.save });
-  if (error) throw await edgeError("save-entry", error);
-  const id = await newEntryId(data, log.date);
-  try {
-    const { error: upErr } = await supabase.from("np_entries").update(rows.update).eq("id", id);
-    if (upErr) throw new Error(`np_entries: ${upErr.message}`);
-    await insertRows("np_entry_activities", rows.activities.map((a) => ({ entry_id: id, ...a })));
-    await insertRows("np_entry_people", rows.people.map((p) => ({ entry_id: id, ...p })));
-    await insertRows("np_entry_markers", rows.markers.map((marker_id) => ({ entry_id: id, marker_id })));
-  } catch (err) {
-    // A half-written log wouldn't be recognised on a re-run (wrong time/metrics), so take it out again.
-    await supabase.from("np_entries").delete().eq("id", id);
-    throw err;
-  }
+for(const log of todo){
+ const r=restoreRows(log,maps);
+ const entry_id=add("np_entries",{entry_date:r.save.entry_date,note:r.save.note,...r.update});
+ for(const a of r.activities)add("np_entry_activities",{entry_id,...a});
+ for(const p of r.people)t.np_entry_people.push({entry_id,user_id:d.owner,...p});
+ for(const marker_id of r.markers)t.np_entry_markers.push({entry_id,user_id:d.owner,marker_id});
 }
-
-await createListItems();
-let done = 0;
-for (const log of todo) {
-  try {
-    await restoreLog(log);
-  } catch (err) {
-    console.error(`\nFailed on ${label(log)} after restoring ${done} logs: ${err.message}`);
-    console.error("Re-running is safe — logs already restored are skipped.");
-    process.exit(1);
-  }
-  done++;
-  if (done % 25 === 0 || done === todo.length) process.stdout.write(`\r  restored ${done}/${todo.length}`);
-}
-console.log();
-
+await exchange(supabase,"save",row.revision+1,d);
+const done=todo.length;
 // ---------- verify ----------
 
 const after = await load();

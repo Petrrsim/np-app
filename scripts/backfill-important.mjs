@@ -1,6 +1,7 @@
 // One-time migration of the old literal (!) note convention to the important flag.
 // Uses the same authenticated, RLS-scoped history loader as the nightly backup.
-import { connect, loadHistory } from "./np-history.mjs";
+import {current,exchange,history} from "./diary-store.mjs";
+import { connect } from "./np-history.mjs";
 import { decodeEntryNote } from "../src/lib/x-notes.ts";
 
 const apply = process.argv.includes("--apply");
@@ -10,7 +11,8 @@ let stage = "sign in";
 async function main() {
   const supabase = await connect();
   stage = "load complete decrypted history";
-  const { entries } = await loadHistory(supabase);
+  const row=await current(supabase);
+  const { entries } = history(row.data);
   const matching = entries.filter((entry) => {
     const { note, xNotes } = decodeEntryNote(entry.comment ?? "");
     return note.includes("(!)") || xNotes.some((x) => x.text.includes("(!)"));
@@ -22,30 +24,13 @@ async function main() {
     return;
   }
   stage = "update flags";
-  let changed = 0;
-  for (let from = 0; from < pending.length; from += batchSize) {
-    const ids = pending.slice(from, from + batchSize).map((entry) => entry.id);
-    const { data, error } = await supabase.from("np_entries")
-      .update({ is_important: true })
-      .in("id", ids)
-      .eq("is_important", false)
-      .select("id");
-    if (error) throw new Error("Update failed.");
-    changed += data?.length ?? 0;
-  }
-  stage = "verify all matching flags";
-  let verified = 0;
-  for (let from = 0; from < matching.length; from += batchSize) {
-    const ids = matching.slice(from, from + batchSize).map((entry) => entry.id);
-    const { data, error } = await supabase.from("np_entries")
-      .select("id, is_important")
-      .in("id", ids);
-    if (error || data?.length !== ids.length || data.some((row) => row.is_important !== true)) {
-      throw new Error("Verification failed.");
-    }
-    verified += data.length;
-  }
-  console.log(`Newly flagged: ${changed}; verified: ${verified}/${matching.length}. Notes unchanged.`);
+  const ids=new Set(pending.map(e=>e.id));
+  for(const entry of row.data.tables.np_entries)if(ids.has(entry.id))entry.is_important=true;
+  if(ids.size)await exchange(supabase,"save",row.revision+1,row.data);
+  const updated=await current(supabase);
+  if(updated.data.tables.np_entries.some(e=>ids.has(e.id)&&!e.is_important))throw Error();
+  console.log("Backfill verified.");
+
 }
 
 main().catch(() => {

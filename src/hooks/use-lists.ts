@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/lib/supabase";
+import { local, transaction } from "@/lib/vault-db";
 import { activityKeyFor, makeActivityLookup } from "@/lib/activities";
 import { ACTIVITIES_KEY, ENTRIES_KEY, GROUPS_KEY, LINKS_KEY, MARKERS_KEY, PEOPLE_KEY } from "@/hooks/use-entries";
 import type { ActivityType } from "@/types/db";
@@ -27,11 +27,11 @@ export function useActivities() {
   return useQuery({
     queryKey: ACTIVITIES_KEY,
     queryFn: async (): Promise<ActivityType[]> => {
-      const { data, error } = await supabase
+      const { data, error } = await local
         .from("np_activities")
         .select("id, key, label, icon, hidden, position")
         .order("position", { nullsFirst: false })
-        .order("id");
+        .order("id").run();
       if (error) throw error;
       return data ?? [];
     },
@@ -47,19 +47,19 @@ export function useActivityLookup() {
 export function useCreateActivity() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ label, icon }: { label: string; icon: string }): Promise<ActivityType> => {
+    mutationFn: async ({ label, icon }: { label: string; icon: string }): Promise<ActivityType> => transaction(async (local) => {
       const trimmed = label.trim();
       // Keys must stay unique per user, including hidden activities and keys still on old logs.
       const [types, logged] = await Promise.all([
-        supabase.from("np_activities").select("key"),
-        supabase.from("np_entry_activities").select("activity"),
+        local.from("np_activities").select("key").run(),
+        local.from("np_entry_activities").select("activity").run(),
       ]);
       if (types.error) throw types.error;
       if (logged.error) throw logged.error;
       const listKeys = (types.data ?? []).map((r) => r.key as string);
       // Re-adopting a key that's only on old logs would silently relabel those logs, so avoid it.
       const key = activityKeyFor(trimmed, [...listKeys, ...(logged.data ?? []).map((r) => r.activity as string)]);
-      const { data, error } = await supabase
+      const { data, error } = await local
         .from("np_activities")
         .insert({ key, label: trimmed, icon })
         .select("id, key, label, icon, hidden, position")
@@ -69,7 +69,7 @@ export function useCreateActivity() {
         throw error;
       }
       return data;
-    },
+    }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ACTIVITIES_KEY }),
   });
 }
@@ -87,17 +87,17 @@ export function useUpdateListItem(kind: ListKind) {
   const qc = useQueryClient();
   const { table, nameCol, key } = LISTS[kind];
   return useMutation({
-    mutationFn: async ({ id, name, hidden, icon }: ListItemPatch) => {
+    mutationFn: async ({ id, name, hidden, icon }: ListItemPatch) => transaction(async (local) => {
       const patch: Record<string, unknown> = {};
       if (name !== undefined) patch[nameCol] = name.trim();
       if (hidden !== undefined) patch.hidden = hidden;
       if (icon !== undefined && kind === "activities") patch.icon = icon;
-      const { error } = await supabase.from(table).update(patch).eq("id", id);
+      const { error } = await local.from(table).update(patch).eq("id", id).run();
       if (error) {
         if (error.code === "23505") throw duplicateError(kind, name?.trim() ?? "");
         throw error;
       }
-    },
+    }),
     onSuccess: () => qc.invalidateQueries({ queryKey: key }),
   });
 }
@@ -111,15 +111,15 @@ export function useDeleteListItem(kind: ListKind) {
   const qc = useQueryClient();
   const { table, key } = LISTS[kind];
   return useMutation({
-    mutationFn: async ({ id, activityKey }: { id: number; activityKey?: string }) => {
+    mutationFn: async ({ id, activityKey }: { id: number; activityKey?: string }) => transaction(async (local) => {
       if (kind === "activities") {
         if (!activityKey) throw new Error("Missing activity key");
-        const { error } = await supabase.from("np_entry_activities").delete().eq("activity", activityKey);
+        const { error } = await local.from("np_entry_activities").delete().eq("activity", activityKey).run();
         if (error) throw error;
       }
-      const { error } = await supabase.from(table).delete().eq("id", id);
+      const { error } = await local.from(table).delete().eq("id", id).run();
       if (error) throw error;
-    },
+    }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ENTRIES_KEY });
@@ -144,15 +144,15 @@ export function useReorderList(kind: ListKind) {
   const qc = useQueryClient();
   const { table, key } = LISTS[kind];
   return useMutation({
-    mutationFn: async ({ ids, before }: { ids: number[]; before: Positioned[] }) => {
+    mutationFn: async ({ ids, before }: { ids: number[]; before: Positioned[] }) => transaction(async (local) => {
       const prevPos = new Map(before.map((it) => [it.id, it.position]));
       const changed = ids.flatMap((id, position) => (prevPos.get(id) === position ? [] : [{ id, position }]));
       const results = await Promise.all(
-        changed.map(({ id, position }) => supabase.from(table).update({ position }).eq("id", id)),
+        changed.map(({ id, position }) => local.from(table).update({ position }).eq("id", id).run()),
       );
       const failed = results.find((r) => r.error);
       if (failed?.error) throw failed.error;
-    },
+    }),
     onMutate: async ({ ids }) => {
       await qc.cancelQueries({ queryKey: key });
       qc.setQueryData<Positioned[]>(key, (old) => {
