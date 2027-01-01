@@ -98,7 +98,10 @@ async function upload(folderId, fileId, content, filename = FILE) {
     headers: { "Content-Type": mimeType },
     body: content,
   });
-  if (!res.ok) throw new Error(`Upload ${FILE}: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`Upload failed: HTTP ${res.status}`);
+  const result = await res.json();
+  if (!result.id) throw new Error("Missing uploaded file ID");
+  return result.id;
 }
 
 // ---------- merge ----------
@@ -152,10 +155,34 @@ function merge(previous, entries, names, today) {
 // ---------- main ----------
 
 import {current,history} from "./diary-store.mjs";
-import {pack} from "./snapshot.mjs";
+import {pack,unpack} from "./snapshot.mjs";
 {
   PASSPHRASE=env("BACKUP_PASSPHRASE");
   const client = await connect();
+  // Diagnostic checks. No credentials, diary content, or suggestion output are logged.
+  const {createClient} = await import("@supabase/supabase-js");
+  const anonymous = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const targets = ["np_activities","np_challenge_days","np_challenges","np_entries",
+    "np_entry_activities","np_entry_markers","np_entry_people","np_markers","np_people",
+    "np_person_group_members","np_person_groups","np_person_links","np_profiles",
+    "np_remoof_events","np_remoof_sessions","np_diary_encrypted"];
+  for (const [label, api] of [["anonymous", anonymous], ["signed-in", client]]) {
+    for (const table of targets) {
+      const {error,status} = await api.from(table).select("*").limit(1);
+      if (!error || (!["42501","PGRST205"].includes(error.code) && ![401,403,404].includes(status)))
+        throw new Error("Unexpected table access check result: " + label + " / " + table + " / HTTP " + status);
+    }
+    console.log("Direct database access denied: " + label + " (all 16 table names).");
+  }
+  const {data: suggestions,error: suggestionError} = await client.functions.invoke("np-suggest", {
+    body:{anchor:"2026-03-05",answers:{letter:"A",dayOfWeek:"1",number:"1",otherNumber:"2",month:"1"}}
+  });
+  if (suggestionError || !Array.isArray(suggestions?.dates) || suggestions.dates.length === 0)
+    throw new Error("Authenticated Remoof suggestion check failed.");
+  console.log("Authenticated Remoof suggestion check passed.");
+
   const {data:snapshot}=await current(client);
   const {entries,names}=history(snapshot);
   snapshot.created=new Date().toISOString();
@@ -168,13 +195,21 @@ import {pack} from "./snapshot.mjs";
   const existing = await findFile(folderId);
   const { backup, added, updated, removed } = merge(existing?.backup, entries, names, today);
   const content = archive(backup,PASSPHRASE);
-  await upload(folderId, existing?.id, content);
+  const archiveId = await upload(folderId, existing?.id, content);
+  const storedArchive = await (await drive(`/drive/v3/files/${archiveId}?alt=media`)).text();
+  if (storedArchive !== content || JSON.stringify(readArchive(JSON.parse(storedArchive),PASSPHRASE)) !== JSON.stringify(backup))
+    throw new Error("Cumulative backup read-back verification failed");
+  console.log("Cumulative backup verified from Google Drive.");
 
   console.log(
     `${existing ? "Updated" : "Created"} ${FOLDER}/${FILE}: ${backup.logs.length} logs ` +
       `(+${added} new, ${updated} edited, ${removed} newly removed from app), ${(Buffer.byteLength(content) / 1e6).toFixed(1)} MB.`,
   );
 
-  await upload(folderId, null, sealed, "np-v2-" + snapshot.created.replaceAll(":", "-") + ".json");
-  console.log("Encrypted V2 snapshot uploaded.");
+  const snapshotId = await upload(folderId, null, sealed, "np-v2-" + snapshot.created.replaceAll(":", "-") + ".json");
+  const persisted = await (await drive(`/drive/v3/files/${snapshotId}?alt=media`)).text();
+  if (persisted !== sealed || JSON.stringify(unpack(persisted,PASSPHRASE)) !== JSON.stringify(snapshot))
+    throw new Error("Full encrypted snapshot read-back verification failed");
+  console.log("Encrypted V2 snapshot uploaded and recovered from Google Drive; complete content matches.");
+  console.log("Verified active diary entry count:", entries.length);
 }
