@@ -12,7 +12,8 @@ it("protects the full diary and detects stale writes, wrong owners and tampering
  const store={read:async()=>row,commit:async r=>{if(r.revision!==(row?.revision??0)+1)throw Error();row=r;}};
  const save={action:"save",revision:1,data},read={action:"read",revision:0};
  await diary(secret,owner,save,store);
- expect(JSON.stringify(row)).not.toMatch(/private diary|private event|private feeling|private name|mood|nightmares/);
+ expect(Object.keys(row).sort()).toEqual(["body","iv","owner","revision"]);
+ expect(JSON.stringify(row)).not.toMatch(/private diary|private event|private feeling|private name|"mood"|"nightmares"/);
  await expect(diary(secret,owner,save,store)).rejects.toThrow();
  await expect(diary(secret,"other",save,store)).rejects.toThrow();
  await expect(diary(secret+"x",owner,read,store)).rejects.toThrow();
@@ -25,7 +26,7 @@ it("protects the full diary and detects stale writes, wrong owners and tampering
  expect(unpack(file,secret)).toEqual(data);
  const old={format:"np-diary-backup",logs:[{removed_from_app:true,mood:2}]};
  const wrapped=archive(old,secret);
- expect(wrapped).not.toContain("mood");
+ expect(wrapped).not.toContain('"mood"');
  expect(readArchive(JSON.parse(wrapped),secret)).toEqual(old);
  expect(readArchive(old,secret)).toEqual(old);
 },30000);

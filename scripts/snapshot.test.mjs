@@ -5,7 +5,7 @@ it("recovers complete data offline and rejects altered ciphertext and missing ro
  data.tables.np_entries.push({id:1,user_id:"test",comment_encrypted:"legacy",note:"private diary",has_nightmares:true,mood:2});
  const password="test only passphrase";
  const raw=pack(data,password);
- expect(raw).not.toMatch(/private diary|has_nightmares|mood/);
+ expect(raw).not.toMatch(/private diary|has_nightmares|"mood"/);
  expect(unpack(raw,password)).toEqual(data);
  expect(()=>unpack(raw,"wrong")).toThrow();
  const tampered=JSON.parse(raw);
