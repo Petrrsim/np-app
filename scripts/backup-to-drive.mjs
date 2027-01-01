@@ -159,7 +159,7 @@ import {pack,unpack} from "./snapshot.mjs";
 {
   PASSPHRASE=env("BACKUP_PASSPHRASE");
   const client = await connect();
-  // Diagnostic checks. No credentials, diary content, or suggestion output are logged.
+  // Post-retirement smoke test: no diary content, credentials, or suggestion output are logged.
   const {createClient} = await import("@supabase/supabase-js");
   const anonymous = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -176,6 +176,11 @@ import {pack,unpack} from "./snapshot.mjs";
     }
     console.log("Direct database access denied: " + label + " (all 16 table names).");
   }
+  for(const name of ["save-entry","update-entry","decrypt-entries","remoof-session"]){
+    const {error}=await client.functions.invoke(name,{body:{}});
+    if(error?.context?.status!==410) throw Error("Legacy endpoint not retired: "+name);
+  }
+  console.log("All four retired diary endpoints returned HTTP 410.");
   const {data: suggestions,error: suggestionError} = await client.functions.invoke("np-suggest", {
     body:{anchor:"2026-03-05",answers:{letter:"A",dayOfWeek:"1",number:"1",otherNumber:"2",month:"1"}}
   });
