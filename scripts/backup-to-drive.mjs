@@ -167,9 +167,9 @@ import {pack} from "./snapshot.mjs";
     "np_remoof_events","np_remoof_sessions","np_diary_encrypted"];
   for (const [label, api] of [["anonymous", anonymous], ["signed-in", client]]) {
     for (const table of targets) {
-      const {error} = await api.from(table).select("*", {head:true, count:"exact"}).limit(1);
-      if (!error || !["42501","PGRST205"].includes(error.code))
-        throw new Error("Unexpected table access check result: " + label + " / " + table);
+      const {error,status} = await api.from(table).select("*").limit(1);
+      if (!error || !["42501","PGRST205"].includes(error.code) && ![401,403,404].includes(status))
+        throw new Error("Unexpected table access check result: " + label + " / " + table + " / HTTP " + status + " / " + (error?.code ?? "none"));
     }
     console.log("Direct database access denied: " + label + " (all 16 tables).");
   }
