@@ -156,6 +156,30 @@ import {pack} from "./snapshot.mjs";
 {
   PASSPHRASE=env("BACKUP_PASSPHRASE");
   const client = await connect();
+  // Production smoke test: no diary content, credentials, or suggestion output are logged.
+  const {createClient} = await import("@supabase/supabase-js");
+  const anonymous = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const targets = ["np_activities","np_challenge_days","np_challenges","np_entries",
+    "np_entry_activities","np_entry_markers","np_entry_people","np_markers","np_people",
+    "np_person_group_members","np_person_groups","np_person_links","np_profiles",
+    "np_remoof_events","np_remoof_sessions","np_diary_encrypted"];
+  for (const [label, api] of [["anonymous", anonymous], ["signed-in", client]]) {
+    for (const table of targets) {
+      const {error} = await api.from(table).select("*", {head:true, count:"exact"}).limit(1);
+      if (!error || !["42501","PGRST205"].includes(error.code))
+        throw new Error("Unexpected table access check result: " + label + " / " + table);
+    }
+    console.log("Direct database access denied: " + label + " (all 16 tables).");
+  }
+  const {data: suggestions,error: suggestionError} = await client.functions.invoke("np-suggest", {
+    body:{anchor:"2026-03-05",answers:{letter:"A",dayOfWeek:"1",number:"1",otherNumber:"2",month:"1"}}
+  });
+  if (suggestionError || !Array.isArray(suggestions?.dates) || suggestions.dates.length === 0)
+    throw new Error("Authenticated Remoof suggestion check failed.");
+  console.log("Authenticated Remoof suggestion check passed.");
+
   const {data:snapshot}=await current(client);
   const {entries,names}=history(snapshot);
   snapshot.created=new Date().toISOString();
