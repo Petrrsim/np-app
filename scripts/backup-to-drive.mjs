@@ -98,7 +98,10 @@ async function upload(folderId, fileId, content, filename = FILE) {
     headers: { "Content-Type": mimeType },
     body: content,
   });
-  if (!res.ok) throw new Error(`Upload ${FILE}: ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`Upload failed: HTTP ${res.status}`);
+  const result = await res.json();
+  if (!result.id) throw new Error("Missing uploaded file ID");
+  return result.id;
 }
 
 // ---------- merge ----------
@@ -152,7 +155,7 @@ function merge(previous, entries, names, today) {
 // ---------- main ----------
 
 import {current,history} from "./diary-store.mjs";
-import {pack} from "./snapshot.mjs";
+import {pack,unpack} from "./snapshot.mjs";
 {
   PASSPHRASE=env("BACKUP_PASSPHRASE");
   const client = await connect();
@@ -168,13 +171,21 @@ import {pack} from "./snapshot.mjs";
   const existing = await findFile(folderId);
   const { backup, added, updated, removed } = merge(existing?.backup, entries, names, today);
   const content = archive(backup,PASSPHRASE);
-  await upload(folderId, existing?.id, content);
+  const archiveId = await upload(folderId, existing?.id, content);
+  const storedArchive = await (await drive(`/drive/v3/files/${archiveId}?alt=media`)).text();
+  if (storedArchive !== content || JSON.stringify(readArchive(JSON.parse(storedArchive),PASSPHRASE)) !== JSON.stringify(backup))
+    throw new Error("Cumulative backup read-back verification failed");
+  console.log("Cumulative backup verified from Google Drive.");
 
   console.log(
     `${existing ? "Updated" : "Created"} ${FOLDER}/${FILE}: ${backup.logs.length} logs ` +
       `(+${added} new, ${updated} edited, ${removed} newly removed from app), ${(Buffer.byteLength(content) / 1e6).toFixed(1)} MB.`,
   );
 
-  await upload(folderId, null, sealed, "np-v2-" + snapshot.created.replaceAll(":", "-") + ".json");
-  console.log("Encrypted V2 snapshot uploaded.");
+  const snapshotId = await upload(folderId, null, sealed, "np-v2-" + snapshot.created.replaceAll(":", "-") + ".json");
+  const persisted = await (await drive(`/drive/v3/files/${snapshotId}?alt=media`)).text();
+  if (persisted !== sealed || JSON.stringify(unpack(persisted,PASSPHRASE)) !== JSON.stringify(snapshot))
+    throw new Error("Full encrypted snapshot read-back verification failed");
+  console.log("Encrypted V2 snapshot uploaded and recovered from Google Drive; complete content matches.");
+  console.log("Verified active diary entry count:", entries.length);
 }

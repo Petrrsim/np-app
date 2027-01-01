@@ -4,9 +4,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-> **Status:** Rebuilt from scratch on 2026-06-03 (Next.js). The previous Vite SPA was deleted; the
-> Supabase backend (data + edge functions) was preserved and is documented in
-> [SUPABASE.md](SUPABASE.md). Single-user personal diary — seven screens (New Entry, History, Dashboard, People, Detective, Challenges, Settings) + login.
+> **Production status (2027-01-01):** Next.js single-owner diary. All sensitive NP data is stored in
+> one authenticated, server-encrypted snapshot. The 15 legacy SQL tables have been permanently retired.
+> See [SUPABASE.md](SUPABASE.md) for the current backend contract. Do not recreate the old tables or
+> use the retired endpoints. Seven screens (New Entry, History, Dashboard, People, Remoof, Challenges,
+> Settings) + login.
 
 ## What NP means
 
@@ -35,8 +37,8 @@ The Rewind button beside Settings always opens a read-only three-day lookback ce
 
 - `npm test` — run the Vitest suite once (`npm run test:watch` to keep it running).
 
-Tests cover the pure logic only: `src/lib/{stats,detective,search,people,entry-important,challenges,x-notes,remoof-view}.test.ts` and
-`scripts/restore-plan.test.mjs`, with a `DecryptedEntry` factory in [src/test/fixtures.ts](src/test/fixtures.ts)
+Tests cover pure logic, encryption, synchronization and backup recovery: `src/lib/{stats,detective,search,people,entry-important,challenges,x-notes,remoof-view}.test.ts` and
+`scripts/{restore-plan,diary,snapshot}.test.mjs` and `src/lib/diary-sync.test.ts`, with a `DecryptedEntry` factory in [src/test/fixtures.ts](src/test/fixtures.ts)
 (config: [vitest.config.mts](vitest.config.mts), which maps the `@/` alias). Add a test when changing
 those files — especially the dip / baseline / scoring / lag-effect thresholds and the People web
 layout / group tree.
@@ -103,7 +105,7 @@ src/
                     reorder also for person groups)
                     use-people.ts (People page: groups, connections, notes, create person;
                     usePeopleModel = everything the page shows, with lookups)
-  lib/              supabase.ts (browser client), edge.ts (edge wrappers), utils.ts (cn),
+  lib/              supabase.ts (browser client), vault-transport.ts (diary transport), utils.ts (cn),
                     activities.ts (activity icon registry, key slugs, lookup), search.ts (History
                     note search + highlight, word-start signal terms), stats.ts (pure Dashboard
                     computations), detective.ts (pure Detective computations), people.ts (pure People
@@ -114,7 +116,7 @@ src/
 media/np_logo.png   app logo (imported via next/image static import in np-logo.tsx; source for the icons)
 .env              Supabase connection (gitignored)        .env.example  template
 CLAUDE.md         this file       AGENTS.md  Next.js 16 agent rules (imported above)
-SUPABASE.md       preserved backend contract              README.md     project readme
+SUPABASE.md       current encrypted backend contract              README.md     project readme
 supabase/migrations/   SQL for schema changes made after the rebuild (record; applied via Supabase)
 next.config.ts · tsconfig.json · next-env.d.ts · eslint.config.mjs · postcss.config.mjs   tooling config
 package.json · package-lock.json   dependencies          node_modules/  installed deps (gitignored)
@@ -130,13 +132,13 @@ basePath automatically — `manifest.ts` prefixes `/np-app` itself for the Pages
 
 ## Person-specific X notes
 
-Marker X (trimmed, case-insensitive exact match) opens a separate dialog in New Entry and on adding it in History Edit. Choose a person, explicitly rate their NP and write an observation; the selected person is also tagged on the log. A log can contain several X notes, one per person. New X-tagged logs require a nonempty note; historical marker-only logs remain editable and no old X marker is automatically attributed to a person. Removing a tag with an attached note requires removing that note first. The New Entry draft retains unsaved observations in localStorage like the ordinary note.
+Marker X (trimmed, case-insensitive exact match) opens a separate dialog in New Entry and on adding it in History Edit. Choose a person, explicitly rate their NP and write an observation; the selected person is also tagged on the log. A log can contain several X notes, one per person. New X-tagged logs require a nonempty note; historical marker-only logs remain editable and no old X marker is automatically attributed to a person. Removing a tag with an attached note requires removing that note first. The New Entry draft retains unsaved observations in encrypted, owner-scoped localStorage like the ordinary note.
 
-`src/lib/x-notes.ts` encodes structured X observations in the existing encrypted comment string (versioned `NP_ENTRY_X_V1` envelope); the edge functions and DB schema are unchanged. `useEntries` decodes it into plain `comment` plus `xNotes`; shared log cards show the two separately, and History/Detective search both. People profiles show chronological X history, log date/time (when known), and links to `/history?entry=<id>`; Everyone shows counts, last date and an X-only filter. Person IDs are authoritative; archived observations retain their original name. Notes in nightly backups use a portable name-based versioned envelope inside the existing encrypted `note_encrypted` field, not plaintext metadata; restore remaps IDs by name, and CSV/JSON exports show X notes separately. Keep the pure codec free of runtime path aliases so Node backup scripts can import it.
+`src/lib/x-notes.ts` encodes structured X observations in the entry note (versioned `NP_ENTRY_X_V1` envelope) inside the encrypted diary snapshot; no separate DB column is used. `useEntries` decodes it into plain `comment` plus `xNotes`; shared log cards show the two separately, and History/Detective search both. People profiles show chronological X history, log date/time (when known), and links to `/history?entry=<id>`; Everyone shows counts, last date and an X-only filter. Person IDs are authoritative; archived observations retain their original name. Notes in nightly backups use a portable name-based versioned envelope inside the existing encrypted `note_encrypted` field, not plaintext metadata; restore remaps IDs by name, and CSV/JSON exports show X notes separately. Keep the pure codec free of runtime path aliases so Node backup scripts can import it.
 
 ## Important entries (`!`)
 
-Added 2026-12-13. The existing `public.np_entries` table has a separate `is_important boolean not null default false` column (applied migration [20261213203924_add_entry_important_flag.sql](supabase/migrations/20261213203924_add_entry_important_flag.sql)). No new table, marker, or edge-function contract is needed; existing RLS is unchanged.
+Added 2026-12-13. The `is_important` boolean is stored in the encrypted entry object and missing historical values default to false. The former physical SQL column has been retired.
 
 - New Entry and Edit share a 24 × 24 px black `!` toggle in the Note header, right-aligned above the textarea. The original Sleep / Activities / People / Markers row remains four columns. Keep the mobile layout compact.
 - History has an independent `!` pill after the Markers / People filter toggles. When active, it matches the persisted boolean only, not note punctuation. It combines with date, search and selected marker/person filters, updates chip counts and result count/empty message, and resets the chunked list on toggle. It defaults to off and stays visible even when the marker/person lists are empty.
@@ -148,7 +150,7 @@ Added 2026-12-13. The existing `public.np_entries` table has a separate `is_impo
 
 Poor sleep now reveals a compact, optional purple Nightmares pill in the shared Sleep picker. Fine, Good and Clear dismiss the New Entry dialog immediately as before; Poor keeps it open until Done, so the detail can be set. Changing/clearing sleep to anything other than Poor clears nightmares. The New Entry Sleep shortcut uses a purple dot when nightmares are flagged; the main layout stays fixed. History Edit uses the same contextual picker, and the previous-sleep hint shows nightmares when recorded earlier that day without copying them.
 
-The separate rectangular Nightmare badge appears next to the existing sleep badge in shared entry cards (also in Rewind cards, without changing warning logic). History's independent Nightmares filter combines with date, note search, important, markers and people, and their counts reflect that filter. The new `np_entries.has_nightmares boolean not null default false` column (migration [20261230232532_add_entry_nightmares_flag.sql](supabase/migrations/20261230232532_add_entry_nightmares_flag.sql)) is constrained to Poor sleep and uses the existing RLS metadata path. Old logs and drafts are unflagged. JSON/CSV, nightly backup, and restore preserve it; older backup records default false. No note encryption/Edge Function changes.
+The separate rectangular Nightmare badge appears next to the existing sleep badge in shared entry cards (also in Rewind cards, without changing warning logic). History's independent Nightmares filter combines with date, note search, important, markers and people, and their counts reflect that filter. The `has_nightmares` boolean is stored inside the encrypted entry object and constrained to Poor sleep. Old logs and drafts are unflagged. JSON/CSV, nightly backup, and restore preserve it; older backup records default false. No note encryption/Edge Function changes.
 
 ## Architecture
 
@@ -210,23 +212,11 @@ the `--chart-mood/energy/flow` tokens — a CVD-validated set; don't swap in oth
 `METRICS` references them as `var(--chart-x, #hex)`: keep the hex fallbacks — with a stale dev
 CSS cache a missing token makes SVG strokes vanish (dots still show, lines don't).
 
-Detective (`/detective`, nav icon on phones): a no-LLM tool for the user's "where did this feeling
-come from" game — everything is client-side over the cached `useEntries` history, by pure
-functions in [src/lib/detective.ts](src/lib/detective.ts); nothing leaves the browser. Daily value
-= mean of the day's logs (metric picker: All = per-log mean of M/E/F, or one slider). Baseline =
-average of the last 365 days; a **dip** = the 7-day trailing line more than ½ SD under it for ≥ 5
-days, widened to where it crosses the baseline, with dips ≤ 4 days apart merged (dips are shown for
-context only). The page always looks back from **today** over a 1M/3M/6M/1Y window (default 1Y) —
-no anchor/start picking. Logs in [today − window, today) are scored: words from the user's own feeling description (+3 each, Czech-ish stemming in
-`feelingTerms`), tagged person with low NP (+3; OK NP +1), signal markers (+2; default = markers
-named "negative…"), heavy words (+1 each, max 3; editable list, `DEFAULT_WORDS`), and "you felt low
-that day" (+1). Term matching is word-start on folded text (`termsRegex` in search.ts; ≤ 3-letter
-terms = whole words); `EntryCard`'s `highlight` accepts that term array (pass a stable array).
-The week strip shows weekly deviation from the baseline; tapping a week lists all its logs. The
-"A year ago" card (right under the Now card, above "How does it feel?") is a one-log-at-a-time
-horizontal snap carousel over the logs from one year ago ± 3 days, opening on the anniversary's first
-log (‹ › buttons + counter; the box height follows the log in view).
-Lookback, metric, feeling text and signal lists persist per browser via `useStoredState`.
+Remoof (`/detective`) is an authenticated reflection feature. Automatic suggestions come from
+the private `np-suggest` Edge Function. Keep the implementation and its logic out of public code,
+documentation, logs, examples, screenshots and responses. Sessions and events are stored inside the
+encrypted diary snapshot and sync on both devices. The app displays and manages the suggestions
+without needing another device to be running. Do not call the retired `remoof-session` endpoint.
 
 Form fields ([entry-fields.tsx](src/components/entry-fields.tsx), shared by New Entry and the
 History edit dialog) in order: Mood, Energy, Flow sliders → Success → Sleep / Activities / People /
@@ -263,10 +253,10 @@ changes to draft/rating validation are involved.
 
 New Entry behaviour:
 - **Important flag (`!`)** — independent of markers; defaults to off, toggles on/off in New Entry and History Edit, is retained by unsaved drafts, and resets after saving. Keep the compact black symbol in the Note header, right-aligned with the textarea, not in `ExtrasBar`. The selected state uses a dark outline/tinted background and `aria-pressed`.
-- **Unsaved drafts survive a reload** ([src/lib/entry-draft.ts](src/lib/entry-draft.ts)): the whole form
-  is written to localStorage (`np.entry-draft`) on every change once anything beyond the carried-over
-  sliders is set, and cleared on save, on "Discard" (in the "Unsaved draft restored" toast shown when a
-  draft is loaded) and on sign-out — the note sits there in plain text until then.
+- **Unsaved drafts survive a reload** ([src/lib/entry-draft.ts](src/lib/entry-draft.ts)): the form is
+  sealed with an owner-scoped draft key before writing to localStorage. The draft key is derived in
+  the authenticated diary function, separate from the server diary key. Clear the draft on save,
+  discard or sign-out. Do not store new plaintext diary data in localStorage.
 - **Sliders carry over** from the most recent log (any day) via `useLatestMetrics`; the form shows a
   spinner until that resolves so sliders don't jump from the defaults (6). After saving, sliders keep
   the saved values; success resets to 0, sleep to `null`, nightmares to `false`, activities to `[]`, important to `false`, note to `""`.
@@ -401,34 +391,28 @@ Important entries show a black `!` badge next to the existing badges (`entry.is_
 
 ### Data flow (Supabase)
 
-The backend contract is documented in full in [SUPABASE.md](SUPABASE.md). Two paths:
+The current backend contract is [SUPABASE.md](SUPABASE.md). The only public application relation is
+`np_diary_encrypted(owner, revision, iv, body)`. `owner` is the Auth UUID and `revision` is concurrency
+metadata; the body is AES-256-GCM ciphertext of the complete snapshot, using the existing server secret
+`ENCRYPTION_KEY` and per-owner key derivation. RLS is on and direct client table privileges are revoked.
+The `diary` function verifies the user and configured owner, reads/saves the full logical snapshot,
+and rejects stale writes and authentication/tag failures. All sensitive values, including numbers,
+names, profile, challenges and Remoof sessions, are encrypted. This is server-side encryption, not E2EE.
 
-1. **Edge functions (encrypted entries)** — [src/lib/edge.ts](src/lib/edge.ts) wraps
-   `supabase.functions.invoke` for `save-entry`, `update-entry`, `decrypt-entries`. Entry notes are
-   encrypted server-side; the client only ever sees plaintext via `decrypt-entries`. Use these wrappers
-   for entry read/write — never query `np_entries.comment`/`comment_encrypted` directly.
-2. **Direct table access** — non-sensitive data only, with RLS handling authorization: `np_profiles`
-   reads/updates, entry deletion, metric edits in `useUpdateEntry`, and everything about
-   `sleep_quality`, `has_nightmares` and `is_important`. The deployed edge functions don't know these fields (and their source is lost —
-   see SUPABASE.md; **never redeploy them**), so `edge.ts` strips `sleep`, `nightmares` and `important` from edge payloads;
-   `useCreateEntry` calls `save-entry` then sets the optional metadata on the new row (returned `id`, else
-   newest row for that date) when sleep is set or important is true. `useUpdateEntry` writes all three fields,
-   including `is_important: false` when unflagging. `useEntries` merges paginated direct RLS-scoped
-   `select id, sleep_quality, has_nightmares, is_important` reads by id (`fetchEntryMetadataById`); do not filter out
-   rows with null sleep, because they may be important.
-   Activities live in their own table `np_entry_activities` (direct access, same pattern: insert
-   after `save-entry`, delete-dropped + upsert on edit, merged into `DecryptedEntry.activities`).
-   People (`np_entry_people`, with `np`) and markers work the same way; markers via `np_entry_markers` (merged into `DecryptedEntry.markers`); the
-   marker list itself is `np_markers` under its own query key `MARKERS_KEY`, the people list is
-   `np_people` under `PEOPLE_KEY` (columns in `PERSON_COLUMNS`, incl. the People-page note), and the
-   activity list is `np_activities` under `ACTIVITIES_KEY`. The People page adds `np_person_groups` +
-   `np_person_group_members` (one query, `GROUPS_KEY`) and `np_person_links` (`LINKS_KEY`) — all
-   direct access. Person notes are **plain text** in `np_people.note` (RLS-protected, not encrypted
-   like log notes — the edge functions can't be changed, see SUPABASE.md).
+Use `src/lib/vault-sync.ts`, `vault-transport.ts`, `vault-db.ts` and `vault-entries.ts`.
+Existing `np_*` names in the client adapter are virtual snapshot collections, not SQL relations.
+AuthGate loads the authenticated vault; reads use the in-memory snapshot, writes are serialized and
+committed as a new revision. Focus, reconnect and periodic polling synchronize devices.
+Never use Supabase `.from("np_entries")` or any other old SQL table. Never reintroduce plaintext
+diary persistence or send diary details to third-party services. Never expose the server key,
+service-role key, backup passphrase or private suggestion source. Use synthetic data for tests.
+The 15 old SQL tables, the signup profile trigger, old n8n entry trigger and obsolete diary
+database functions were removed in the applied Supabase migration `20270101202409_retire_legacy_diary_tables` on 2027-01-01, after verifying the encrypted backup. `save-entry`, `update-entry`, `decrypt-entries` and `remoof-session` return
+HTTP 410 without accessing the database. Keep `diary` and `np-suggest` operational.
 
 ### State
 
-- **TanStack Query** is the source of truth for server state. The client is configured in
+- **TanStack Query** exposes cached reads of the authenticated in-memory vault. The client is configured in
   [src/app/providers.tsx](src/app/providers.tsx) (`staleTime: 30s`, `retry: 1`,
   `refetchOnWindowFocus: false`). Entry hooks live in [src/hooks/use-entries.ts](src/hooks/use-entries.ts)
   (`ENTRIES_KEY`); all mutations invalidate it.
@@ -476,43 +460,42 @@ The backend contract is documented in full in [SUPABASE.md](SUPABASE.md). Two pa
 
 ## Scheduled backup (Google Drive)
 
-[.github/workflows/backup.yml](.github/workflows/backup.yml) runs nightly (and on demand via "Run workflow")
-[scripts/backup-to-drive.mjs](scripts/backup-to-drive.mjs): signs in as the user, loads the full decrypted
-history the same way as `useEntries`, and merges it into **one cumulative file**, `np-diary-backup.json`, in
-the Drive folder "NP Diary backups" (records from `toRecord` in `src/lib/export.ts`, imported directly via
-Node type stripping — keep that file free of non-erasable TS syntax like enums and of runtime `@/` imports).
-Merge by log `id`: new logs added, edited ones updated, logs deleted in the app are **kept** with
-`removed_from_app: <date>` — the file never loses a log. It refuses to run on a partial history.
-Notes are stored as `note_encrypted` (AES-256-GCM, key = scrypt of `BACKUP_PASSPHRASE` + the file's salt,
-[scripts/backup-crypto.mjs](scripts/backup-crypto.mjs)) — independent of the server-side encryption, so the
-backup is readable without Supabase; metrics/tags stay plain. A `check` field makes a wrong passphrase fail
-before anything is overwritten (so the passphrase can't be changed without starting a new file). Unchanged
-notes keep their old ciphertext. Read a backup locally with
-`node scripts/decrypt-backup.mjs np-diary-backup.json` (writes `.decrypted.json` / `.csv`). Drive's revision
-history of the file is the only point-in-time history. Drive scope is `drive.file` (it only sees files it
-created). Repo secrets: `NP_EMAIL`, `NP_PASSWORD`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `BACKUP_PASSPHRASE`,
-`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (get the last one once with
-[scripts/google-auth.mjs](scripts/google-auth.mjs)). The Google OAuth consent screen must be **In production**
-— in "Testing" the refresh token expires after 7 days. Changing the app password means updating `NP_PASSWORD`.
-Backup and restore share the Supabase sign-in + full-history loader in [scripts/np-history.mjs](scripts/np-history.mjs).
+[.github/workflows/backup.yml](.github/workflows/backup.yml) runs nightly and on demand.
+[scripts/backup-to-drive.mjs](scripts/backup-to-drive.mjs) signs in, obtains the complete current
+snapshot from `diary` via [scripts/diary-store.mjs](scripts/diary-store.mjs), and writes:
+- `NP Diary backups/np-diary-backup.json`, the cumulative log archive, encrypted in full
+  (`np-archive-v2`). Merge by log ID; deleted entries remain marked `removed_from_app`.
+- A timestamped `np-v2-*.json` full encrypted snapshot covering every active logical collection
+  and Remoof session, including challenges, not just entries.
 
-**Restore** — [scripts/restore-from-backup.mjs](scripts/restore-from-backup.mjs)
-(`node --env-file=.env.backup scripts/restore-from-backup.mjs np-diary-backup.json [--apply] [--limit N] [--include-removed]`):
-dry run by default; compares the backup with the app and, with `--apply`, recreates the missing logs —
-`save-entry` (so the note is encrypted by the app's own function), then a direct update of metrics,
-success, sleep, `has_nightmares`, `is_important` and the original `created_at`, then the tag rows; missing activities/people/markers are
-created hidden. Logs get new ids; existing logs are never modified; logs marked `removed_from_app` are
-skipped unless asked. Re-runs are safe: logs restored earlier are matched by date + exact `created_at` +
-metrics + note (`fingerprint` in [scripts/restore-plan.mjs](scripts/restore-plan.mjs), the pure tested part),
-a log that fails halfway is deleted again, and the run ends by reloading the history and checking every
-restored log against the backup. Note: `np_entries` has an n8n `AFTER INSERT` trigger (`pg_notify` of the
-row) that fires once per restored log.
+Both use AES-256-GCM with a key derived from the existing independent `BACKUP_PASSPHRASE` using
+scrypt. The workflow downloads each uploaded file, verifies byte equality, decrypts in memory, and
+compares its contents against the source. It fails on incomplete data or recovery mismatch. The [pre-cleanup](https://github.com/Petrrsim/np-app/actions/runs/53193986927) and [post-cleanup](https://github.com/Petrrsim/np-app/actions/runs/53194796206) runs verified live recovery and Remoof without printing content.
+Never log decrypted data, suggestion output or credentials. Existing Drive revision history
+may include pre-migration plaintext metadata; Supabase retention may also preserve older copies.
+Do not delete those copies or unrelated storage without explicit approval.
 
+Repo secrets remain `NP_EMAIL`, `NP_PASSWORD`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+`BACKUP_PASSPHRASE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`.
+The OAuth scope is `drive.file`; the consent screen must remain In production.
+Changing the app password requires updating `NP_PASSWORD`. Google OAuth setup:
+[scripts/google-auth.mjs](scripts/google-auth.mjs).
+
+**Recovery:** With the existing passphrase, `node --env-file=/private/backup.env scripts/recover-snapshot.mjs <full-snapshot.json>`
+checks the full file offline with no plaintext output by default. An optional output path produces
+readable JSON; protect it. The cumulative archive can be read by `scripts/decrypt-backup.mjs`
+and restored through `scripts/restore-from-backup.mjs` (dry run unless `--apply`). Restore writes
+through the authenticated encrypted diary path, not old tables. Full snapshot recovery is not a
+destructive production restore; plan that separately and protect newer revisions.
 
 ## Daily Challenges
 
-The protected `/challenges` page (trophy icon in the header) supports multiple parallel daily commitments, each with a start date, duration in days/weeks (1–365 days), minutes/day, 0–6 cheat days per seven-day block and optional reward. Check-ins are per local calendar date, with future dates disabled; past check-ins can be corrected until the final scheduled day. A cancellation archives the challenge and retains all check-ins. A partial final block allows floor(block length × weekly allowance / 7) skips. Each block must satisfy its own quota; no rollover between weeks. The achievement is derived from current challenge settings and stored dates, not a second mutable record. Open challenges can be edited with the shared creation form (title, minutes, duration, cheat allowance, reward; start date only before any check-in). The new schedule must include all check-ins and not end before today. Minutes shown are calculated at the current daily goal, not independently recorded actual minutes. It appears on completing the last day when every quota is met, or after the last day if it is an allowed skip. Corrections are allowed on that last day; completed/failed challenges are read-only thereafter. The page refreshes its calendar day on focus/visibility and its Supabase queries on reconnect/focus. `src/lib/challenges.ts` contains pure scoring rules tested by Vitest; `src/hooks/use-challenges.ts` uses user-scoped TanStack Query keys and RLS-protected tables. The JSON export on Challenges is separate from the encrypted diary backup (which continues to cover diary logs only). No existing entry/encryption logic changes.
+The protected `/challenges` page (trophy icon in the header) supports multiple parallel daily commitments, each with a start date, duration in days/weeks (1–365 days), minutes/day, 0–6 cheat days per seven-day block and optional reward. Check-ins are per local calendar date, with future dates disabled; past check-ins can be corrected until the final scheduled day. A cancellation archives the challenge and retains all check-ins. A partial final block allows floor(block length × weekly allowance / 7) skips. Each block must satisfy its own quota; no rollover between weeks. The achievement is derived from current challenge settings and stored dates, not a second mutable record. Open challenges can be edited with the shared creation form (title, minutes, duration, cheat allowance, reward; start date only before any check-in). The new schedule must include all check-ins and not end before today. Minutes shown are calculated at the current daily goal, not independently recorded actual minutes. It appears on completing the last day when every quota is met, or after the last day if it is an allowed skip. Corrections are allowed on that last day; completed/failed challenges are read-only thereafter. The page refreshes its calendar day on focus/visibility and its Supabase queries on reconnect/focus. `src/lib/challenges.ts` contains pure scoring rules tested by Vitest; `src/hooks/use-challenges.ts` uses user-scoped TanStack Query keys and logical collections in the encrypted vault. The Challenges JSON export is separate, but the complete encrypted V2 backup includes challenges and check-ins.
 
-## Local security changes · staged only
+## Production security maintenance
 
-See SECURITY-STAGING.md for the server-encrypted diary and backup migration. Keep the private suggestions function outside the public repository.
+See [SUPABASE.md](SUPABASE.md) and [SECURITY-STAGING.md](SECURITY-STAGING.md). The migration is complete;
+the earlier staging scripts are historical and must not be rerun against production. The old
+`webhook-proxy` and `collective-stats` endpoints were not part of the current NP app; keep them
+unchanged pending confirmation of external dependencies. Leave the unrelated storage bucket alone.
+The private suggestion function and its source never belong in the public repository.

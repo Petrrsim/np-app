@@ -1,7 +1,7 @@
 # NP App
 
 A personal daily diary that records mood, energy, flow, and a success step plus an
-encrypted note, backed by Supabase.
+encrypted diary, backed by Supabase.
 
 Four screens behind a one-time login:
 
@@ -16,8 +16,7 @@ Four screens behind a one-time login:
   reorder, rename, icons, hide, delete), export all logs as CSV / JSON, change password, sign out.
 
 Rebuilt from scratch on a **Next.js 16 (App Router) + React 19 + TypeScript + Tailwind v4 +
-Supabase + TanStack Query** stack. The Supabase backend (tables + edge functions) was
-carried over from the previous version — see [SUPABASE.md](SUPABASE.md) for the full contract.
+Supabase + TanStack Query** stack. The Supabase backend uses a single encrypted diary table and authenticated Edge Functions — see [SUPABASE.md](SUPABASE.md) for the current contract.
 
 ## Getting started
 
@@ -45,7 +44,7 @@ carried over from the previous version — see [SUPABASE.md](SUPABASE.md) for th
 
 - `src/app/` — App Router routes, layout, and providers.
 - `src/lib/supabase.ts` — Supabase browser client.
-- `src/lib/edge.ts` — wrappers for the encrypted-entry edge functions.
+- `src/lib/vault-transport.ts` — authenticated encrypted-diary transport.
 - `src/lib/stats.ts` — pure Dashboard computations (averages, moving averages, insights).
 - `src/components/dashboard/` — Dashboard tiles, chart and insight cards.
 - `src/components/settings/` — Settings cards (list manager, data export, account).

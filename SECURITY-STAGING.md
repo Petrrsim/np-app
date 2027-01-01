@@ -1,17 +1,16 @@
-# Simplified diary encryption — local candidate
+# Diary encryption — production status
 
-Apply this standalone patch to a clean checkout of 4ec70d5c6ace9d798da42a5af9bead173a4c3510. Do not stack it with the earlier experiments. Keep changes off main during staging.
+The security staging plan was completed on 2027-01-01. The production backend now uses the
+server-encrypted `np_diary_encrypted` table and private authenticated suggestion function,
+with the existing `ENCRYPTION_KEY` and separate backup passphrase. The original 15 SQL
+tables and obsolete database triggers/functions were removed only after encrypted recovery
+verification. The four obsolete diary Edge Functions are retired (HTTP 410).
 
-## Daily use
+See [SUPABASE.md](SUPABASE.md) for the active contract and [CLAUDE.md](CLAUDE.md) for
+maintenance, synchronization and backup instructions. The older staging/migration scripts and
+SQL files are historical, not instructions to rerun against production.
 
-The app signs in normally. An authenticated private Supabase function derives separate per-owner keys from the existing ENCRYPTION_KEY for the diary and device drafts. Only the draft key goes to the browser. The server sees readable data during use. The primary table contains an owner UUID, a revision, a random nonce and an AES-GCM ciphertext. Account details, sizes, access times and revision counts remain visible. Authenticated access, compromised hosting or a stolen session can expose the diary. This is server-side encryption.
-
-A save replaces all 13 diary tables and saved Remoof sessions together. The server rejects stale writes. Refresh and check history before retrying an uncertain save. The app polls every 15 seconds and on focus or reconnection. There is no offline queue. Test full-size requests, mobile memory, performance and bandwidth before deployment. Session drafts stay in memory while editing. Manual exports can contain readable text.
-
-## Staging only
-
-1. Use a disposable clone. Keep the existing private Remoof backend for migration. Set NP_OWNER in both function environments to the existing diary account UUID. This identifier is configuration, not a password. Keep ENCRYPTION_KEY unchanged and securely backed up. Require verified user tokens. Apply scripts/security-staging.sql and stage the diary function. Stage np-suggest from the separate private workspace only. Never copy that source to the public checkout. Neither the old Mac helper nor its keys are used.
-2. Freeze writes on all devices. Use the existing NP_EMAIL, NP_PASSWORD, SUPABASE_URL, SUPABASE_ANON_KEY and BACKUP_PASSPHRASE in a protected environment file. On Node 24 run node --env-file=/private/test.env scripts/migrate-diary.mjs /private/preflight.json to create an encrypted recovery file. Verify using scripts/recover-snapshot.mjs with the same environment. Repeat migration with a fresh destination and --apply only on the clone. This inserts revision 1 and compares every record after decryption. Existing encrypted diaries cannot be overwritten by migration.
-3. Test direct table denial for signed-out and signed-in accounts, wrong-owner denial, invalid tokens, save conflicts, new entries, editing, search, sessions and iPhone/Mac sync. Confirm the backup account can still sign in. The existing job uses password sign-in. MFA enrollment requires a separate automation plan before enforcing it server-side.
-4. The nightly Drive workflow retains its existing credentials, filename and cumulative deletion history. Updated decrypt-backup.mjs and restore-from-backup.mjs accept old files and the new encrypted wrapper. Older tools cannot open the wrapper. A separate encrypted full snapshot includes all current tables and sessions. Verify that file with recover-snapshot.mjs. A second output path creates readable JSON. Test restoration and retention before switching over. Each nightly snapshot consumes additional Drive storage.
-5. The migration deliberately leaves legacy rows, functions, browser storage and historical Drive versions untouched. They retain their previous exposure. After independent recovery checks, block old clients, retire legacy APIs and restrict or remove old copies under a separate reviewed retention plan. Do not call migration complete until that work is verified. Rollback must preserve any new encrypted revisions.
+Do not re-create the legacy tables, restore old endpoints, publish the private suggestions
+source, or expose secrets. A production recovery needs a separately reviewed plan that protects
+the latest encrypted revision. Historical provider backups and old Drive revisions may still
+exist until their own retention expires; never delete unrelated data without explicit approval.
